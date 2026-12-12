@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>战斗规则</title>
+<style>
+  :root {
+    --bg-primary: #0f0f1a; --bg-secondary: #1a1a2e; --bg-card: #1e1e36;
+    --border: rgba(255,255,255,0.06); --border-hover: rgba(99,140,255,0.4);
+    --accent: #638cff; --accent-glow: rgba(99,140,255,0.25); --accent-hover: #7da1ff;
+    --danger: #ff6b8a; --success: #4ecdc4; --warning: #ffd166;
+    --text-primary: #f0f0f5; --text-secondary: #a0a0b8; --text-muted: #6b6b82;
+    --radius: 10px; --radius-sm: 6px;
+    --shadow: 0 8px 32px rgba(0,0,0,0.35);
+    --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Roboto, sans-serif;
+    background: var(--bg-primary); color: var(--text-primary);
+    display: flex; flex-direction: column; overflow: hidden; font-size: 12px; user-select: none;
+  }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.15); }
+  button, input, select, textarea { font-family: inherit; }
+
+  /* ---------- Header ---------- */
+  header {
+    padding: 10px 20px; background: linear-gradient(180deg, rgba(30,30,54,0.98), rgba(26,26,46,0.95));
+    border-bottom: 1px solid var(--border); z-index: 10;
+    display: flex; align-items: center; gap: 14px; flex-shrink: 0;
+    box-shadow: 0 1px 20px rgba(0,0,0,0.2);
+  }
+  header h1 { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  header h1::before {
+    content: ''; display: inline-block; width: 26px; height: 26px;
+    background: linear-gradient(135deg, var(--danger), #638cff);
+    border-radius: 7px; box-shadow: 0 2px 12px rgba(255,107,138,0.25);
+  }
+  header .subtitle { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
+  header .spacer { flex: 1; }
+  .btn {
+    background: linear-gradient(135deg, var(--accent), #5070e0); color: #fff; border: none;
+    padding: 6px 14px; border-radius: var(--radius-sm); cursor: pointer;
+    font-size: 12px; font-weight: 500; transition: var(--transition);
+    user-select: none; box-shadow: 0 2px 8px rgba(99,140,255,0.2); white-space: nowrap;
+  }
+  .btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn.ghost { background: transparent; border: 1px solid var(--border); box-shadow: none; color: var(--text-secondary); }
+  .btn.ghost:hover { border-color: var(--border-hover); color: var(--text-primary); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  #saveStatus { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+  #saveStatus.dirty { color: var(--warning); }
+
+  /* ---------- 主体 ---------- */
+  .app-body { flex: 1; overflow-y: auto; min-height: 0; padding: 18px 22px; }
+  .layout { display: grid; grid-template-columns: minmax(0,1fr) 340px; gap: 18px; max-width: 1080px; margin: 0 auto; align-items: start; }
+  @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
+
+  .col-left { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .col-right { position: sticky; top: 0; display: flex; flex-direction: column; gap: 16px; }
+
+  .card {
+    border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-secondary);
+    padding: 14px 16px 16px;
+  }
+  .card > .card-title {
+    font-size: 12px; font-weight: 700; color: var(--text-primary); margin-bottom: 12px;
+    display: flex; align-items: center; gap: 8px;
+  }
+  .card > .card-title .ico { font-size: 15px; }
+  .card > .card-title .tag { margin-left: auto; font-size: 10px; font-weight: 400; color: var(--text-muted); }
+
+  .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px 16px; }
+  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .field.full { grid-column: 1 / -1; }
+  .field label { color: var(--text-secondary); font-size: 11px; display: flex; align-items: center; gap: 6px; }
+  .field input, .field select {
+    width: 100%; background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); color: var(--text-primary); font-size: 12px;
+    padding: 8px 10px; outline: none; transition: var(--transition);
+  }
+  .field input:focus, .field select:focus { border-color: var(--border-hover); box-shadow: 0 0 0 2px var(--accent-glow); }
+  .field .mono { font-family: 'Consolas','Monaco',monospace; }
+  .field .tip { color: var(--text-muted); font-size: 10px; line-height: 1.5; }
+  .field .unit { position: relative; }
+  .field .unit input { padding-right: 34px; }
+  .field .unit::after { content: attr(data-unit); position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--text-muted); font-size: 11px; pointer-events: none; }
+
+  /* 开关 */
+  .switch-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 0; }
+  .switch-row .sr-label { font-size: 12px; color: var(--text-secondary); }
+  .switch-row .sr-label small { display: block; color: var(--text-muted); font-size: 10px; margin-top: 2px; }
+  .switch { position: relative; width: 40px; height: 22px; flex-shrink: 0; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch .slider {
+    position: absolute; inset: 0; background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: 22px; cursor: pointer; transition: var(--transition);
+  }
+  .switch .slider::before {
+    content: ''; position: absolute; width: 16px; height: 16px; left: 2px; top: 2px;
+    background: var(--text-muted); border-radius: 50%; transition: var(--transition);
+  }
+  .switch input:checked + .slider { background: var(--accent-glow); border-color: var(--accent); }
+  .switch input:checked + .slider::before { transform: translateX(18px); background: var(--accent-hover); }
+
+  /* 模拟器 */
+  .sim-inputs { display: grid; grid-template-columns: repeat(2,1fr); gap: 10px; margin-bottom: 14px; }
+  .sim-inputs .field label { font-size: 10px; }
+  .sim-inputs .field input { padding: 6px 8px; }
+  .sim-result { display: flex; flex-direction: column; gap: 8px; }
+  .sim-line { display: flex; align-items: baseline; justify-content: space-between; padding: 7px 10px; border-radius: var(--radius-sm); background: var(--bg-card); }
+  .sim-line .k { color: var(--text-secondary); font-size: 11px; }
+  .sim-line .v { font-family: 'Consolas',monospace; font-size: 14px; font-weight: 700; color: var(--text-primary); }
+  .sim-line.big { background: linear-gradient(135deg, rgba(255,107,138,0.16), rgba(99,140,255,0.16)); }
+  .sim-line.big .v { font-size: 22px; color: var(--warning); }
+  .sim-line.crit .v { color: var(--danger); }
+  .sim-err { color: var(--danger); font-size: 11px; padding: 8px 10px; background: rgba(255,107,138,0.1); border-radius: var(--radius-sm); }
+  .sim-note { color: var(--text-muted); font-size: 10px; line-height: 1.6; margin-top: 10px; }
+  .sim-note code { font-family: 'Consolas',monospace; color: var(--accent-hover); background: rgba(99,140,255,0.1); padding: 1px 5px; border-radius: 3px; }
+
+  .foot {
+    max-width: 1080px; margin: 18px auto 0; display: flex; align-items: center; gap: 10px;
+    padding-top: 14px; border-top: 1px solid var(--border);
+  }
+  .foot .spacer { flex: 1; }
+  .foot .hint { color: var(--text-muted); font-size: 11px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>战斗</h1>
+  <span class="subtitle">战斗规则配置：出手顺序、伤害结算</span>
+  <div class="spacer"></div>
+  <span id="saveStatus"></span>
+  <button class="btn ghost" id="backBtn" title="返回 IDE">← 返回 IDE</button>
+</header>
+
+<div class="app-body">
+  <div class="layout">
+    <!-- 左：规则配置 -->
+    <div class="col-left">
+
+      <div class="card">
+        <div class="card-title"><span class="ico">⚡</span>出手顺序<span class="tag">决定战斗行动次序</span></div>
+        <div class="field-grid">
+          <div class="field">
+            <label>排序策略</label>
+            <select id="bTurnOrder">
+              <option value="speed">速度优先（速度越高越先手）</option>
+              <option value="first">先攻值优先</option>
+              <option value="random">随机出手</option>
+              <option value="party">按队伍站位固定</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>行动条总量</label>
+            <div class="unit" data-unit="点"><input type="number" id="bActionBar" min="100" step="100"></div>
+            <span class="tip">ATB 式行动条充满所需进度，越大出手节奏越慢。</span>
+          </div>
+          <div class="field">
+            <label>速度系数</label>
+            <input type="number" id="bSpeedFactor" min="0.1" step="0.1">
+          </div>
+          <div class="field">
+            <label>同速判定</label>
+            <select id="bTieBreak">
+              <option value="rand">随机</option>
+              <option value="hp">残血优先</option>
+              <option value="atk">高攻优先</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span class="ico">🎯</span>伤害结算<span class="tag">核心伤害公式</span></div>
+        <div class="field-grid">
+          <div class="field full">
+            <label>伤害公式</label>
+            <input type="text" id="bDamageFormula" class="mono" spellcheck="false">
+            <span class="tip">可用变量：<b>atk</b> 攻击 · <b>def</b> 防御 · <b>mult</b> 技能倍率 · <b>lv</b> 等级；支持 + - * / ( ) 与 min/max/abs/floor/round/pow/sqrt。</span>
+          </div>
+          <div class="field">
+            <label>最低伤害</label>
+            <input type="number" id="bMinDamage" min="0" step="1">
+            <span class="tip">结算结果低于此值时按此值扣除。</span>
+          </div>
+          <div class="field">
+            <label>伤害浮动</label>
+            <div class="unit" data-unit="%"><input type="number" id="bVariance" min="0" max="50" step="1"></div>
+            <span class="tip">在基准伤害上下随机波动的百分比。</span>
+          </div>
+        </div>
+        <div class="switch-row">
+          <div class="sr-label">防御参与减伤<small>关闭后公式中的 def 视为 0</small></div>
+          <label class="switch"><input type="checkbox" id="bDefEnabled"><span class="slider"></span></label>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span class="ico">💥</span>暴击</div>
+        <div class="field-grid">
+          <div class="field">
+            <label>基础暴击率</label>
+            <div class="unit" data-unit="%"><input type="number" id="bCritRate" min="0" max="100" step="1"></div>
+          </div>
+          <div class="field">
+            <label>暴击伤害</label>
+            <div class="unit" data-unit="%"><input type="number" id="bCritDamage" min="100" step="5"></div>
+            <span class="tip">150% 表示暴击时伤害 ×1.5。</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title"><span class="ico">🛡️</span>队伍与限制</div>
+        <div class="field-grid">
+          <div class="field">
+            <label>出战人数上限</label>
+            <input type="number" id="bMaxParty" min="1" max="6" step="1">
+          </div>
+          <div class="field">
+            <label>PVP 伤害系数</label>
+            <div class="unit" data-unit="%"><input type="number" id="bPvpRatio" min="10" max="100" step="5"></div>
+            <span class="tip">玩家对战时对最终伤害的整体缩放。</span>
+          </div>
+        </div>
+        <div class="switch-row">
+          <div class="sr-label">元素克制<small>启用后按五行/属性相乘加减伤系数</small></div>
+          <label class="switch"><input type="checkbox" id="bElementCounter"><span class="slider"></span></label>
+        </div>
+        <div class="switch-row">
+          <div class="sr-label">允许逃跑<small>战斗中可脱离（速度差决定成功率）</small></div>
+          <label class="switch"><input type="checkbox" id="bAllowFlee"><span class="slider"></span></label>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- 右：结算模拟器 -->
+    <div class="col-right">
+      <div class="card">
+        <div class="card-title"><span class="ico">🧮</span>伤害结算模拟器<span class="tag">实时试算</span></div>
+        <div class="sim-inputs">
+          <div class="field"><label>攻击 atk</label><input type="number" id="sAtk" value="200"></div>
+          <div class="field"><label>防御 def</label><input type="number" id="sDef" value="80"></div>
+          <div class="field"><label>倍率 mult</label><input type="number" id="sMult" value="1.8" step="0.1"></div>
+          <div class="field"><label>等级 lv</label><input type="number" id="sLv" value="10"></div>
+        </div>
+        <div class="sim-result" id="simResult"></div>
+        <div class="sim-note">
+          公式：<code id="simFormula">—</code><br>
+          模拟结果用于校验规则配置，随左侧改动实时更新。
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <div class="spacer"></div>
+    <span class="hint">改动自动保存 · Ctrl+S 立即写回工程</span>
+    <button class="btn ghost" id="btnReset">恢复默认</button>
+    <button class="btn" id="btnSave">保存全部</button>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'idle-game-ide-project-v1';
+  const $ = id => document.getElementById(id);
+
+  const DEFAULTS = {
+    turnOrder: 'speed', actionBar: 10000, speedFactor: 1, tieBreak: 'rand',
+    damageFormula: 'atk * mult - def * 0.5', minDamage: 1, variance: 10, defEnabled: true,
+    critRate: 15, critDamage: 150,
+    maxParty: 4, pvpRatio: 80, elementCounter: true, allowFlee: true
+  };
+
+  // 控件绑定表：id -> { key, type }
+  const FIELDS = [
+    ['bTurnOrder', 'turnOrder', 'str'], ['bActionBar', 'actionBar', 'num'],
+    ['bSpeedFactor', 'speedFactor', 'num'], ['bTieBreak', 'tieBreak', 'str'],
+    ['bDamageFormula', 'damageFormula', 'str'], ['bMinDamage', 'minDamage', 'num'],
+    ['bVariance', 'variance', 'num'], ['bDefEnabled', 'defEnabled', 'bool'],
+    ['bCritRate', 'critRate', 'num'], ['bCritDamage', 'critDamage', 'num'],
+    ['bMaxParty', 'maxParty', 'num'], ['bPvpRatio', 'pvpRatio', 'num'],
+    ['bElementCounter', 'elementCounter', 'bool'], ['bAllowFlee', 'allowFlee', 'bool'],
+  ];
+
+  let project = null;
+  const battle = () => project.battle;
+
+  /* ---------------- 工程读写 ---------------- */
+  function loadProject() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && p.scenes && p.scenes.length) { project = p; return true; }
+      }
+    } catch (e) { console.warn('读取工程失败', e); }
+    return false;
+  }
+
+  function persist() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
+    const el = $('saveStatus');
+    el.textContent = '已保存 · 改动自动写回工程';
+    el.classList.remove('dirty');
+  }
+  function markDirty() {
+    const el = $('saveStatus');
+    el.textContent = '● 有未保存的改动';
+    el.classList.add('dirty');
+  }
+  let saveTimer = null;
+  function autoSave() { markDirty(); clearTimeout(saveTimer); saveTimer = setTimeout(persist, 500); }
+  function toast(msg) { const el = $('saveStatus'); el.textContent = msg; el.classList.remove('dirty'); }
+
+  function num(v) { const n = parseFloat(v); return isNaN(n) ? 0 : n; }
+
+  /* ---------------- 公式求值（受限沙箱：仅暴露变量与基础数学函数） ---------------- */
+  function evalFormula(expr, vars) {
+    const scope = Object.assign(
+      { min: Math.min, max: Math.max, abs: Math.abs, floor: Math.floor, ceil: Math.ceil, round: Math.round, pow: Math.pow, sqrt: Math.sqrt },
+      vars
+    );
+    const keys = Object.keys(scope);
+    // eslint-disable-next-line no-new-func
+    const fn = new Function(...keys, 'return (' + expr + ');');
+    const r = fn(...keys.map(k => scope[k]));
+    if (typeof r !== 'number' || !isFinite(r)) throw new Error('结果无效');
+    return r;
+  }
+
+  /* ---------------- 表单填充 / 采集 ---------------- */
+  function fillForm() {
+    const b = battle();
+    FIELDS.forEach(([id, key, type]) => {
+      const el = $(id); if (!el) return;
+      if (type === 'bool') el.checked = !!b[key];
+      else el.value = b[key] != null ? b[key] : '';
+    });
+  }
+
+  function readField(id, key, type) {
+    const el = $(id);
+    battle()[key] = type === 'bool' ? el.checked : (type === 'num' ? num(el.value) : el.value.trim());
+  }
+
+  /* ---------------- 模拟器 ---------------- */
+  function runSim() {
+    const b = battle();
+    const vars = { atk: num($('sAtk').value), def: b.defEnabled ? num($('sDef').value) : 0, mult: num($('sMult').value), lv: num($('sLv').value) };
+    $('simFormula').textContent = b.damageFormula || '（空）';
+    const box = $('simResult');
+    let base;
+    try {
+      base = evalFormula(b.damageFormula || '0', vars);
+    } catch (e) {
+      box.innerHTML = '<div class="sim-err">⚠ 公式解析失败：' + e.message + '</div>';
+      return;
+    }
+    base = Math.max(base, b.minDamage);
+    const critMult = (b.critDamage || 100) / 100;
+    const crit = Math.round(base * critMult);
+    const pvp = (b.pvpRatio || 100) / 100;
+    const expected = base * (1 + (b.critRate || 0) / 100 * (critMult - 1)) * pvp;
+    const v = (b.variance || 0) / 100;
+    const lo = Math.round(base * (1 - v) * pvp), hi = Math.round(base * (1 + v) * pvp);
+
+    box.innerHTML =
+      '<div class="sim-line"><span class="k">基础伤害</span><span class="v">' + Math.round(base) + '</span></div>' +
+      '<div class="sim-line crit"><span class="k">暴击伤害 ×' + critMult.toFixed(2) + '</span><span class="v">' + crit + '</span></div>' +
+      '<div class="sim-line"><span class="k">浮动区间' + (v ? ' (±' + Math.round(v * 100) + '%)' : '') + '</span><span class="v">' + lo + ' ~ ' + hi + '</span></div>' +
+      (pvp < 1 ? '<div class="sim-line"><span class="k">PVP 系数 ×' + pvp.toFixed(2) + '</span><span class="v">' + Math.round(expected) + '</span></div>' : '') +
+      '<div class="sim-line big"><span class="k">期望伤害</span><span class="v">' + Math.round(expected) + '</span></div>';
+  }
+
+  /* ---------------- 事件 ---------------- */
+  FIELDS.forEach(([id, key, type]) => {
+    const el = $(id); if (!el) return;
+    el.addEventListener('input', () => { readField(id, key, type); runSim(); autoSave(); });
+    el.addEventListener('change', () => { readField(id, key, type); runSim(); autoSave(); });
+  });
+  ['sAtk', 'sDef', 'sMult', 'sLv'].forEach(id => $(id).addEventListener('input', runSim));
+
+  $('btnReset').addEventListener('click', () => {
+    if (!confirm('恢复全部战斗规则为默认值？')) return;
+    project.battle = Object.assign({}, DEFAULTS);
+    fillForm(); runSim(); persist(); toast('已恢复默认规则');
+  });
+
+  $('btnSave').addEventListener('click', () => { clearTimeout(saveTimer); persist(); toast('战斗规则已保存'); });
+  document.addEventListener('keydown', e => {
+    if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); clearTimeout(saveTimer); persist(); toast('战斗规则已保存'); }
+  });
+  $('backBtn').addEventListener('click', () => { window.parent.closeTool ? window.parent.closeTool() : (location.href = 'index.html'); });
+
+  /* ---------------- 启动 ---------------- */
+  if (!loadProject()) {
+    $('saveStatus').textContent = '未连接工程';
+    document.querySelector('.app-body').innerHTML = '<div style="text-align:center;color:var(--text-muted);padding:60px 0">未找到工程数据，请先在 IDE 中打开工程</div>';
+  } else {
+    if (!project.battle) { project.battle = Object.assign({}, DEFAULTS); persist(); }
+    else project.battle = Object.assign({}, DEFAULTS, project.battle); // 补齐缺失字段
+    fillForm();
+    runSim();
+    $('saveStatus').textContent = '已就绪 · 改动自动写回工程';
+  }
+})();
+</script>
+</body>
+</html>

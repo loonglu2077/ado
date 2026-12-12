@@ -1,0 +1,371 @@
+/* =====================================================
+ * preview-interactions.js —— 预览交互：DOM 适配层、输入框定位、
+ *                             惯性滚动、按钮/导航/页签/滑块/背包等 PIXI 交互
+ * 挂载到 Preview（见 preview.js）
+ * ===================================================== */
+Object.assign(Preview, {
+
+  /** 行为脚本 DOM 兼容层：ctx.el.style 写操作映射到 PIXI 容器属性 */
+  makeElAdapter(v, node) {
+    // 嵌套场景图：视图坐标相对父容器，脚本写的是绝对坐标，记录初始偏移换算
+    const offX = v.x - node.x, offY = v.y - node.y;
+    // 变换原点移到中心（等效 CSS transform 默认 origin center）
+    v.pivot.set(node.w / 2, node.h / 2);
+    v.x = node.x + offX + node.w / 2;
+    v.y = node.y + offY + node.h / 2;
+    const store = {};
+    const style = new Proxy(store, {
+      set(t, key, val) {
+        t[key] = val;
+        if (v.destroyed) return true;
+        const s = String(val);
+        switch (key) {
+          case 'left':    v.x = (parseFloat(s) || 0) + offX + node.w / 2; break;
+          case 'top':     v.y = (parseFloat(s) || 0) + offY + node.h / 2; break;
+          case 'opacity': v.alpha = Math.max(0, Math.min(1, parseFloat(s) || 0)); break;
+          case 'visibility': v.visible = s !== 'hidden'; break;
+          case 'display':    v.visible = s !== 'none'; break;
+          case 'transform': {
+            // 支持 scaleX(-1) / rotate(Ndeg) / scale(k) / '' 复位
+            let sx = 1, sy = 1, rot = 0;
+            const mSc = s.match(/(?:^|\s)scale\(\s*(-?[\d.]+)\s*\)/);
+            const mSX = s.match(/scaleX\(\s*(-?[\d.]+)\s*\)/);
+            const mRo = s.match(/rotate\(\s*(-?[\d.]+)deg\s*\)/);
+            if (mSc) sx = sy = parseFloat(mSc[1]);
+            if (mSX) sx *= parseFloat(mSX[1]);
+            if (mRo) rot = parseFloat(mRo[1]) * Math.PI / 180;
+            v.scale.set(sx, sy);
+            v.rotation = rot;
+            break;
+          }
+          default: break;   // transition / filter 等对 PIXI 无意义，忽略
+        }
+        return true;
+      },
+      get(t, key) { return t[key] != null ? t[key] : ''; },
+    });
+    return { style };
+  },
+
+  /** DOM 输入框随缩放同步定位（叠加在 PIXI 画布上方） */
+  layoutInputs() {
+    const k = this._fitK || 1;
+    this.domInputs.forEach(inp => {
+      const r = inp.__rect || inp.__node;   // 支持自定义区域（如聊天框底部输入栏）
+      inp.style.left = (r.x * k) + 'px';
+      inp.style.top = (r.y * k) + 'px';
+      inp.style.width = (r.w * k) + 'px';
+      inp.style.height = (r.h * k) + 'px';
+      inp.style.fontSize = Math.max(8, Math.round((inp.__fs || 13) * k)) + 'px';
+    });
+  },
+
+  /** 惯性滚动控制器（bag 纵向 / hlist 横向共用）
+   *  o: { min, getPos(e), apply(offset), onTap(e), wheelDelta(e) } */
+  bindScroll(v, o) {
+    const stg = this.app.stage;
+    let offset = 0, dragging = false, start = 0, startOffset = 0;
+    let last = 0, lastT = 0, vel = 0, timer = 0, wheelTo = 0;
+    const stop = () => { if (timer) { clearInterval(timer); timer = 0; } };
+    const apply = () => { if (!v.destroyed) o.apply(offset); };
+    // 回弹补间（替代原 CSS transition）
+    const rebound = () => {
+      const target = Math.max(o.min, Math.min(0, offset));
+      if (Math.abs(target - offset) < 0.5) { offset = target; apply(); return; }
+      stop();
+      timer = setInterval(() => {
+        offset += (target - offset) * 0.22;
+        if (Math.abs(target - offset) < 0.5) { offset = target; stop(); }
+        apply();
+      }, 16);
+      this.timers.push(timer);
+    };
+    // 惯性滑动，触边按速度过冲一小段再回弹
+    const step = () => {
+      if (dragging || v.destroyed) return stop();
+      if (Math.abs(vel) <= 0.1) { stop(); return rebound(); }
+      offset += vel;
+      vel *= 0.94;
+      if (offset > 0 || offset < o.min) {
+        const over = Math.min(40, Math.abs(vel) * 3);
+        offset = offset > 0 ? Math.min(offset, over) : Math.max(offset, o.min - over);
+        stop();
+        apply();
+        setTimeout(rebound, 50);   // 先画出过冲位置再回弹
+        return;
+      }
+      apply();
+    };
+    const kick = () => { if (!timer) { timer = setInterval(step, 16); this.timers.push(timer); } };
+
+    v.eventMode = 'static';
+    v.cursor = 'grab';
+    v.on('pointerdown', e => {
+      dragging = o.min < 0;        // 内容未超出则只处理点击
+      stop();
+      v.cursor = 'grabbing';
+      start = last = o.getPos(e);
+      startOffset = offset;
+      lastT = performance.now();
+      vel = 0;
+      let movedDist = 0;
+      const move = ev => {
+        if (!dragging) return;
+        const c = o.getPos(ev);
+        movedDist = Math.max(movedDist, Math.abs(c - start));
+        let next = startOffset + (c - start);
+        // 越界时增加阻尼，产生橡皮筋手感
+        if (next > 0) next = next * 0.35;
+        else if (next < o.min) next = o.min + (next - o.min) * 0.35;
+        offset = next;
+        const now = performance.now();
+        if (now - lastT > 0) vel = (c - last) / (now - lastT) * 16;
+        last = c; lastT = now;
+        apply();
+      };
+      const up = ev => {
+        stg.off('pointermove', move);
+        stg.off('pointerup', up);
+        stg.off('pointerupoutside', up);
+        v.cursor = 'grab';
+        if (dragging) {
+          dragging = false;
+          // 越界立即回弹，否则进入惯性滑动
+          if (offset > 0 || offset < o.min) rebound(); else kick();
+        }
+        if (movedDist <= 4 && o.onTap) o.onTap(ev);   // 拖动时不触发选中
+      };
+      stg.on('pointermove', move);
+      stg.on('pointerup', up);
+      stg.on('pointerupoutside', up);
+    });
+
+    // 鼠标滚轮（越界同样回弹）
+    v.on('wheel', e => {
+      if (o.min >= 0) return;
+      let next = offset - o.wheelDelta(e);
+      if (next > 0) next = Math.min(50, next * 0.35);
+      else if (next < o.min) next = o.min + Math.max(-50, (next - o.min) * 0.35);
+      offset = next;
+      vel = 0;
+      stop();
+      apply();
+      clearTimeout(wheelTo);
+      wheelTo = setTimeout(rebound, 90);
+    });
+
+    // 控制器：内容变化（如聊天框切频道/新消息）后由外部同步滚动位置
+    return { set: val => { offset = val; vel = 0; stop(); apply(); } };
+  },
+
+  /** 绑定按钮 / 导航 / 页签 / 滑块 / 背包滚动等交互（PIXI pointer 事件） */
+  bindInteractions(scene) {
+    scene.nodes.forEach(node => {
+      if (node.hidden) return;
+      const v = PixiRender.getView(this.root, node.id);
+      if (!v) return;
+
+      if (node.type === 'button') {
+        v.eventMode = 'static';
+        v.cursor = 'pointer';
+        // 按压态：下沉 + 变暗（等效原 CSS :active 的 translateY(2px)+brightness(.92)）
+        const baseY = v.y;   // 嵌套后视图坐标为相对值，以绑定时坐标为基准
+        const setPressed = on => {
+          if (v.destroyed) return;
+          v.y = baseY + (on ? 2 : 0);
+          const tint = on ? 0xebebeb : 0xffffff;
+          v.children.forEach(c => { if ('tint' in c) c.tint = tint; });
+        };
+        v.on('pointerdown', () => setPressed(true));
+        v.on('pointerup', () => setPressed(false));
+        v.on('pointerupoutside', () => setPressed(false));
+        v.on('pointertap', () => {
+          const act = node.props.action;
+          if (act === 'goto' && node.props.gotoScene) {
+            const target = sceneByName(node.props.gotoScene);
+            if (target) { this.curSceneId = target.id; this.renderScene(); }
+            else toast('目标场景不存在：' + node.props.gotoScene);
+          } else if (act === 'toast') {
+            toast(node.props.text || '按钮点击');
+          } else {
+            toast('点击了「' + (node.props.text || node.name) + '」');
+          }
+        });
+      }
+
+      if (node.type === 'navbar' && v.__navbar) {
+        const nb = v.__navbar;
+        v.eventMode = 'static';
+        v.cursor = 'pointer';
+        v.on('pointertap', e => {
+          const lp = v.toLocal(e.global);
+          const i = nb.items.findIndex(it => lp.x >= it.x && lp.x <= it.x + it.w);
+          if (i < 0) return;
+          const name = nb.items[i].label;
+          // 尝试跳到同名场景（如 背包/商城→商店）
+          const target = sceneByName(name) || sceneByName(name === '商城' ? '商店' : name === '首页' ? '主界面' : name);
+          if (target) { this.curSceneId = target.id; this.renderScene(); }
+          else {
+            nb.setActive(i);
+            toast('导航：' + name);
+          }
+        });
+      }
+
+      if (node.type === 'tabs' && v.__tabs) {
+        const tb = v.__tabs;
+        v.eventMode = 'static';
+        v.cursor = 'pointer';
+        v.on('pointertap', e => {
+          const lp = v.toLocal(e.global);
+          const i = tb.items.findIndex(it => lp.x >= it.x && lp.x <= it.x + it.w);
+          if (i >= 0) tb.setActive(i);
+        });
+      }
+
+      if (node.type === 'chatbox' && v.__chatbox) {
+        const cb = v.__chatbox;
+        // 底部输入栏：隐藏 PIXI 占位提示，叠加真实 DOM 输入框（给右侧纸飞机留出点击区）
+        let inp = null;
+        if (cb.inputRect) {
+          if (cb.hint) cb.hint.visible = false;
+          inp = document.createElement('input');
+          inp.type = 'text';
+          inp.placeholder = '按 Enter 输入消息';
+          inp.__node = node;
+          const sendW = cb.sendRect ? (cb.inputRect.x + cb.inputRect.w - cb.sendRect.x) : 0;
+          inp.__rect = {
+            x: node.x + cb.inputRect.x,
+            y: node.y + cb.inputRect.y,
+            w: cb.inputRect.w - sendW,
+            h: cb.inputRect.h,
+          };
+          inp.__fs = Math.max(9, (node.props.size | 0 || 12) - 1);
+          Object.assign(inp.style, {
+            position: 'absolute', zIndex: 3, boxSizing: 'border-box',
+            background: 'transparent', border: 'none', outline: 'none',
+            color: '#d8dce6', caretColor: '#d8dce6', padding: '0 8px',
+            fontFamily: 'system-ui, "Segoe UI", "Microsoft YaHei", sans-serif',
+          });
+          document.getElementById('previewStageWrap').appendChild(inp);
+          this.domInputs.push(inp);
+        }
+        // 消息区上下滑动（惯性+回弹）；页签切换与纸飞机发送并入 onTap（拖动时不触发）
+        const ctl = this.bindScroll(v, {
+          get min() { return cb.scrollMin; },   // 消息数随发送/切频道变化，动态取值
+          getPos: e => e.global.y,
+          apply: off => cb.setScroll(off),
+          wheelDelta: e => e.deltaY,
+          onTap: e => {
+            const lp = v.toLocal(e.global);
+            if (lp.y <= cb.tabH) {   // 频道页签切换
+              const i = cb.hit.findIndex(t => lp.x >= t.x && lp.x <= t.x + t.w);
+              if (i >= 0) cb.setActive(i);
+              return;
+            }
+            const sr = cb.sendRect;   // 纸飞机发送
+            if (sr && lp.x >= sr.x && lp.x <= sr.x + sr.w && lp.y >= sr.y && lp.y <= sr.y + sr.h) send();
+          },
+        });
+        // 消息重画（切频道/新消息）后自动滚底并同步控制器；绑定时先对齐一次
+        cb.onDraw = () => ctl.set(cb.scrollMin);
+        ctl.set(cb.scrollMin);
+        const send = () => {
+          if (!inp) return;
+          const s = inp.value.trim();
+          if (!s) return;
+          cb.addMessage(s);
+          inp.value = '';
+          inp.focus();
+        };
+        if (inp) inp.addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+      }
+
+      if (node.type === 'checkbox' && v.__checkbox) {
+        const cb = v.__checkbox;
+        v.eventMode = 'static';
+        v.cursor = 'pointer';
+        v.on('pointertap', () => cb.setChecked(!cb.checked));
+      }
+
+      if (node.type === 'input') {
+        // PIXI 无文本输入：画布上叠加定位一个 DOM 输入框
+        if (v.__input) v.__input.placeholder.visible = false;
+        const inp = document.createElement('input');
+        inp.type = 'text';
+        inp.placeholder = node.props.placeholder || '';
+        inp.__node = node;
+        Object.assign(inp.style, {
+          position: 'absolute', zIndex: 3, boxSizing: 'border-box',
+          background: 'transparent', border: 'none', outline: 'none',
+          color: '#333', caretColor: '#333', padding: '0 9px',
+          fontFamily: 'system-ui, "Segoe UI", "Microsoft YaHei", sans-serif',
+        });
+        document.getElementById('previewStageWrap').appendChild(inp);
+        this.domInputs.push(inp);
+      }
+
+      if (node.type === 'slider' && v.__slider) {
+        const sl = v.__slider;
+        const stg = this.app.stage;
+        v.eventMode = 'static';
+        v.cursor = 'pointer';
+        const setByGlobal = g => {
+          const lp = v.toLocal(g);
+          sl.setValue(lp.x / node.w * 100);   // 舞台坐标百分比，不受缩放影响
+        };
+        v.on('pointerdown', e => {
+          setByGlobal(e.global);
+          const move = ev => setByGlobal(ev.global);
+          const up = () => {
+            stg.off('pointermove', move);
+            stg.off('pointerup', up);
+            stg.off('pointerupoutside', up);
+          };
+          stg.on('pointermove', move);
+          stg.on('pointerup', up);
+          stg.on('pointerupoutside', up);
+        });
+      }
+
+      if (node.type === 'bag' && v.__bag) {
+        const b = v.__bag;
+        this.bindScroll(v, {
+          min: Math.min(0, b.viewH - b.contentH),
+          getPos: e => e.global.y,
+          apply: off => { b.grid.y = b.pad + off; },
+          wheelDelta: e => e.deltaY,
+          onTap: e => {
+            const lp = b.grid.toLocal(e.global);
+            const i = b.cells.findIndex(c =>
+              lp.x >= c.x && lp.x <= c.x + c.size && lp.y >= c.y && lp.y <= c.y + c.size);
+            if (i < 0) return;
+            b.setSelected(i);
+            const c = b.cells[i];
+            if (c.hasItem) toast(c.name + ' ×' + c.cnt);
+          },
+        });
+      }
+
+      // 横向列表：运行模式下仅左右滑动，边界回弹
+      if (node.type === 'hlist' && v.__hlist) {
+        const hl = v.__hlist;
+        this.bindScroll(v, {
+          min: Math.min(0, hl.viewW - hl.contentW),
+          getPos: e => e.global.x,
+          apply: off => { hl.track.x = hl.pad + off; },
+          wheelDelta: e => (e.deltaX || e.deltaY),
+          onTap: e => {
+            const lp = hl.track.toLocal(e.global);
+            const i = hl.cells.findIndex(c =>
+              lp.x >= c.x && lp.x <= c.x + c.w && lp.y >= c.y && lp.y <= c.y + c.h);
+            if (i < 0) return;
+            hl.setSelected(i);
+            toast(hl.cells[i].name);
+          },
+        });
+      }
+    });
+  },
+
+});

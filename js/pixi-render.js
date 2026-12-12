@@ -1,0 +1,1450 @@
+/* =====================================================
+ * pixi-render.js —— PIXI 核心引擎层（编辑器舞台 / 预览运行共用）
+ * 依赖：全局 PIXI（node_modules/pixi.js/dist/pixi.min.js，v8）
+ * 视觉 1:1 复刻原 DOM 方案（css/style.css 运行时控件外观）
+ * ===================================================== */
+
+const PixiRender = (function () {
+  const FONT = 'system-ui, "Segoe UI", "Microsoft YaHei", sans-serif';
+
+  /* ---------- 背包 / 横向列表演示数据（共用 WIDGET_DEMO，见 widgets-data.js） ---------- */
+  const BAG_NAMES = WIDGET_DEMO.bagNames, BAG_ICONS = WIDGET_DEMO.bagIcons, BAG_QCOLOR = WIDGET_DEMO.bagQColor;
+  const HL_NAMES = WIDGET_DEMO.hlNames, HL_ICONS = WIDGET_DEMO.hlIcons;
+
+  /* ---------- 资源查找（内嵌 dataUrl 优先，其次外置相对路径 url，同 render.js assetUrl） ---------- */
+  function assetSrc(idOrName) {
+    const a = State.project.assets.find(a => a.id === idOrName || a.name === idOrName);
+    return a ? (a.dataUrl || a.url || '') : '';
+  }
+
+  /* ---------- 图片纹理缓存（dataUrl -> Texture，异步加载） ---------- */
+  const texCache = new Map();
+  const texLoading = new Map();
+  function loadTexture(url, cb) {
+    const hit = texCache.get(url);
+    if (hit) { cb(hit); return; }
+    let list = texLoading.get(url);
+    if (list) { list.push(cb); return; }
+    texLoading.set(url, list = [cb]);
+    const img = new Image();
+    img.onload = () => {
+      const tex = PIXI.Texture.from(img);
+      texCache.set(url, tex);
+      texLoading.delete(url);
+      list.forEach(f => f(tex));
+    };
+    img.onerror = () => texLoading.delete(url);
+    img.src = url;
+  }
+
+  /* ---------- 2D canvas 绘制纹理缓存 / 文本（复用 RenderKit，见 render-kit.js） ---------- */
+  const canvasTex = RenderKit.canvasTex, txt = RenderKit.txt;
+
+  /** BBCode 转富文本标记：复用共享 bbToMarkup（见 richtext-markup.js） */
+  function bbToRich(src) {
+    return bbToMarkup(src);
+  }
+
+  /** 富文本标记解析：复用共享 parseMarkup（见 richtext-markup.js），返回样式片段 runs */
+  function parseRichText(src, base) {
+    return parseMarkup(src, base);
+  }
+
+  /* ---------- Graphics 助手（复用 RenderKit，见 render-kit.js） ---------- */
+  const fillRoundRect = RenderKit.fillRoundRect,
+        strokeRoundRect = RenderKit.strokeRoundRect,
+        dashedRect = RenderKit.dashedRect;
+
+  /** 纵向居中堆叠一组文本（模拟 flex column center） */
+  function vstack(parent, texts, w, h, gap) {
+    let total = 0;
+    texts.forEach(t => { total += t.height; });
+    total += gap * (texts.length - 1);
+    let y = (h - total) / 2;
+    texts.forEach(t => {
+      t.anchor.set(.5, 0);
+      t.x = w / 2; t.y = y;
+      y += t.height + gap;
+      parent.addChild(t);
+    });
+  }
+
+  /** 注册共享 ticker 回调，节点视图销毁时自动移除 */
+  function addTicker(view, fn) {
+    PIXI.Ticker.shared.add(fn);
+    view.on('destroyed', () => PIXI.Ticker.shared.remove(fn));
+  }
+
+  /* =====================================================
+   * 舞台创建（编辑器 / 预览各持有一个 Application）
+   * ===================================================== */
+  async function createPixiStage(mountEl, w, h) {
+    const app = new PIXI.Application();
+    // 超采样渲染：画布背后像素 = 设计尺寸 × resolution，CSS 缩放后文字依然锐利
+    const dpr = Math.max(2, window.devicePixelRatio || 1);
+    await app.init({
+      width: w, height: h,
+      background: 0xd8cfb2,
+      antialias: true,
+      resolution: dpr,
+      autoDensity: true,          // canvas CSS 尺寸保持逻辑像素，坐标系不变
+    });
+    app.canvas.style.display = 'block';
+    mountEl.appendChild(app.canvas);
+    const root = new PIXI.Container();
+    app.stage.addChild(root);
+    return { app, root };
+  }
+
+  /** 画布尺寸调整（设计分辨率变化时） */
+  function resizeStage(app, w, h) {
+    app.renderer.resize(w, h);
+  }
+
+  /* =====================================================
+   * 节点视图构建
+   * ===================================================== */
+  function buildNodeView(node, runMode) {
+    const view = new PIXI.Container();
+    view.__nodeId = node.id;
+    view.__node = node;
+    view.__runMode = !!runMode;
+    view.x = node.x;
+    view.y = node.y;
+    buildContent(view, node, runMode);
+    return view;
+  }
+
+  /** 重建节点内容（尺寸 / 属性变化时）；嵌套的子节点视图不销毁，重建后保持在内容之上 */
+  function rebuildNodeView(view, node) {
+    const kids = view.children.filter(c => c.__nodeId);
+    view.children.slice().forEach(c => {
+      if (c.__nodeId) return;
+      view.removeChild(c);
+      c.destroy({ children: true });
+    });
+    view.__node = node;
+    buildContent(view, node, view.__runMode);
+    kids.forEach(k => view.addChild(k));
+  }
+
+  /** 位置 / 尺寸同步（拖拽移动仅改坐标；尺寸变化重建内容）
+   *  数据层存绝对坐标，视图层嵌套后为相对坐标：减去直接父节点绝对坐标 */
+  function syncNodeView(view, node) {
+    const pn = view.__parentNode;
+    view.x = node.x - (pn ? pn.x : 0);
+    view.y = node.y - (pn ? pn.y : 0);
+    if (view.__w !== node.w || view.__h !== node.h) rebuildNodeView(view, node);
+  }
+
+  function buildContent(view, node, runMode) {
+    const w = node.w, h = node.h, p = node.props || {};
+    view.__w = w; view.__h = h;
+    view.alpha = (node.hidden && !runMode) ? 0.3 : 1;
+
+    switch (node.type) {
+      /* ---------- 基础 ---------- */
+      case 'group':   // legacy：旧数据兼容（已合并为 container）
+      case 'container': {
+        // 通用容器：自身不渲染，渲染委托给子元素；编辑器仅画占位虚线框
+        if (!runMode) {
+          const g = new PIXI.Graphics();
+          dashedRect(g, 0, 0, w, h, 1, 0x5bc0de, .4, 4, 3);
+          view.addChild(g);
+        }
+        break;
+      }
+
+      case 'rect': {
+        const g = new PIXI.Graphics();
+        fillRoundRect(g, 0, 0, w, h, p.radius | 0, p.fill || '#3a4568');
+        g.alpha = p.opacity != null ? +p.opacity : 1;
+        view.addChild(g);
+        break;
+      }
+
+      case 'prefab': {
+        // 预制体组件：将引用资产的模板树（根+后代）整体渲染为内容，实时读取，联动全部实例
+        const pf = (typeof findPrefab === 'function') ? findPrefab(p.ref) : null;
+        if (pf) {
+          const ox = pf.node.x, oy = pf.node.y;
+          [pf.node].concat(pf.children || []).forEach(tn => {
+            if (tn.hidden) return;
+            const sub = new PIXI.Container();
+            sub.x = tn.x - ox; sub.y = tn.y - oy;
+            buildContent(sub, tn, true);   // runMode=true：不画容器虚线框/隐藏变淡
+            view.addChild(sub);
+          });
+        } else if (!runMode) {
+          const g = new PIXI.Graphics();
+          dashedRect(g, 0, 0, w, h, 1, 0x5ea0ff, .5, 4, 3);
+          view.addChild(g);
+          const t = txt('预制体缺失', { size: 12, color: '#5ea0ff' });
+          t.anchor.set(.5); t.x = w / 2; t.y = h / 2;
+          view.addChild(t);
+        }
+        break;
+      }
+
+      case 'grid': {
+        // 网格：Graphics 按格子尺寸画横竖线，可选底色
+        const cell = Math.max(4, p.cell | 0 || 20);
+        const thick = Math.max(.5, +p.thick || 1);
+        const g = new PIXI.Graphics();
+        if (p.fill) g.rect(0, 0, w, h).fill(p.fill);
+        for (let x = 0; x <= w + .5; x += cell) { g.moveTo(x, 0); g.lineTo(x, h); }
+        for (let y = 0; y <= h + .5; y += cell) { g.moveTo(0, y); g.lineTo(w, y); }
+        g.stroke({ width: thick, color: p.color || '#4a5578', alpha: p.opacity != null ? +p.opacity : .6 });
+        view.addChild(g);
+        break;
+      }
+
+      case 'label': {
+        const t = txt(p.text, {
+          size: p.size || 14, color: p.color || '#fff',
+          bold: !!p.bold, shadow: !!p.shadow,
+        });
+        t.anchor.set(p.align === 'center' ? .5 : (p.align === 'right' ? 1 : 0), .5);
+        t.x = p.align === 'center' ? w / 2 : (p.align === 'right' ? w : 0);
+        t.y = h / 2;
+        view.addChild(t);
+        view.__setText = s => { t.text = s; };
+        break;
+      }
+
+      case 'marquee': {
+        // 文字跑马灯：遮罩裁剪 + ticker 水平滚动，滚出后从另一侧重新进入
+        const speed = Math.max(5, +p.speed || 60);
+        const dir = p.dir === 'right' ? 1 : -1;
+        if (!runMode) {
+          const g = new PIXI.Graphics();
+          dashedRect(g, 0, 0, w, h, 1, 0xffd76a, .4, 4, 3);
+          view.addChild(g);
+        }
+        const m = new PIXI.Graphics();
+        m.rect(0, 0, w, h).fill(0xffffff);
+        view.addChild(m);
+        const t = txt(p.text || '', { size: p.size || 14, color: p.color || '#ffd76a', bold: !!p.bold, shadow: true });
+        t.anchor.set(0, .5);
+        t.y = h / 2;
+        t.x = dir < 0 ? w : -t.width;
+        t.mask = m;
+        view.addChild(t);
+        addTicker(view, tk => {
+          t.x += dir * speed * tk.deltaMS / 1000;
+          if (dir < 0 && t.x < -t.width) t.x = w;
+          if (dir > 0 && t.x > w) t.x = -t.width;
+        });
+        view.__setText = s => { t.text = s; };
+        break;
+      }
+
+      case 'richtext': {
+        // 富文本：解析 <color=#hex>/<b>/<i>/<size=n>/<br> 标记，逐 token 排版自动换行
+        const runs = parseRichText(p.text || '', { size: p.size || 14, color: p.color || '#fff' });
+        const gap = p.lineGap != null ? +p.lineGap : 4;
+        let x = 0, y = 0, line = [], lineH = 0, count = 0;
+        const flush = () => {
+          for (const it of line) { it.obj.y = y + (lineH - it.h); view.addChild(it.obj); }
+          y += lineH + gap; x = 0; lineH = 0; line = [];
+        };
+        outer:
+        for (const r of runs) {
+          // 中文逐字、拉丁连词、空白保留，\n 强制换行
+          const tokens = String(r.text).match(/\n|[\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]|\s+|[^\s\u2e80-\u9fff\uf900-\ufaff\uff00-\uffef]+/g) || [];
+          for (const tok of tokens) {
+            if (tok === '\n') { if (!lineH) lineH = r.size * 1.3; flush(); continue; }
+            if (++count > 400) break outer;
+            const t = new PIXI.Text({
+              text: tok,
+              style: { fontFamily: FONT, fontSize: r.size, fill: r.color, fontWeight: r.bold ? '700' : '400', fontStyle: r.italic ? 'italic' : 'normal' }
+            });
+            t.resolution = 2;
+            if (x > 0 && x + t.width > w) flush();
+            t.x = x;
+            x += t.width;
+            lineH = Math.max(lineH, t.height);
+            line.push({ obj: t, h: t.height });
+          }
+        }
+        flush();
+        break;
+      }
+
+      case 'image': {
+        const url = p.src ? assetSrc(p.src) : '';
+        if (url) {
+          const maskG = new PIXI.Graphics().rect(0, 0, w, h).fill(0xffffff);
+          const sp = new PIXI.Sprite(PIXI.Texture.EMPTY);
+          sp.mask = maskG;
+          view.addChild(maskG, sp);
+          loadTexture(url, tex => {
+            if (view.destroyed) return;
+            sp.texture = tex;
+            const s = p.fit === 'cover'
+              ? Math.max(w / tex.width, h / tex.height)
+              : Math.min(w / tex.width, h / tex.height);
+            sp.scale.set(s);
+            sp.x = (w - tex.width * s) / 2;
+            sp.y = (h - tex.height * s) / 2;
+          });
+        } else {
+          const g = new PIXI.Graphics();
+          fillRoundRect(g, 0, 0, w, h, 0, 0xffffff, .06);
+          dashedRect(g, 0, 0, w, h, 1, 0x8a90a5, 1, 4, 3);
+          view.addChild(g);
+          const t = txt('图片', { size: 12, color: '#666666' });
+          t.anchor.set(.5); t.x = w / 2; t.y = h / 2;
+          view.addChild(t);
+        }
+        break;
+      }
+
+      case 'nineslice': {
+        const bw = p.border | 0 || 8;
+        const url = p.src ? assetSrc(p.src) : '';
+        if (url) {
+          // PIXI 官方九宫格：四角不变形、四边单向拉伸、中间双向拉伸
+          loadTexture(url, tex => {
+            if (view.destroyed) return;
+            const m = Math.max(1, Math.min(bw, (Math.min(tex.width, tex.height) / 2) | 0));
+            const ns = new PIXI.NineSliceSprite({
+              texture: tex,
+              leftWidth: m, topHeight: m, rightWidth: m, bottomHeight: m,
+            });
+            ns.width = w; ns.height = h;
+            view.addChildAt(ns, 0);
+          });
+        } else {
+          const g = new PIXI.Graphics();
+          fillRoundRect(g, 0, 0, w, h, 4, 0x6b5b3e);
+          fillRoundRect(g, bw, bw, Math.max(0, w - bw * 2), Math.max(0, h - bw * 2), 0, 0xd9c9a6);
+          view.addChild(g);
+        }
+        break;
+      }
+
+      case 'sprite': {
+        const cols = Math.max(1, p.cols | 0 || 1);
+        const rows = Math.max(1, p.rows | 0 || 1);
+        const frames = Math.max(1, Math.min(cols * rows, p.frames | 0 || cols * rows));
+        const fps = Math.max(1, Math.min(60, +p.fps || 8));
+        // 缩放与翻转：围绕节点中心生效（锚点居中，翻转用负缩放）
+        const scale = Math.max(.05, +p.scale || 1);
+        const flip = String(p.flip || '');
+        const fx = flip.includes('x') ? -1 : 1, fy = flip.includes('y') ? -1 : 1;
+        const url = p.src ? assetSrc(p.src) : '';
+        if (url) {
+          const sp = new PIXI.Sprite(PIXI.Texture.EMPTY);
+          sp.anchor.set(.5);
+          sp.x = w / 2; sp.y = h / 2;
+          view.addChild(sp);
+          const applyXf = () => {
+            sp.width = w * scale; sp.height = h * scale;
+            sp.scale.x = Math.abs(sp.scale.x) * fx;
+            sp.scale.y = Math.abs(sp.scale.y) * fy;
+          };
+          loadTexture(url, tex => {
+            if (view.destroyed) return;
+            tex.source.scaleMode = 'nearest';          // image-rendering: pixelated
+            const fw = tex.width / cols, fh = tex.height / rows;
+            const frameTexs = [];
+            for (let i = 0; i < frames; i++) {
+              frameTexs.push(new PIXI.Texture({
+                source: tex.source,
+                frame: new PIXI.Rectangle((i % cols) * fw, Math.floor(i / cols) * fh, fw, fh),
+              }));
+            }
+            sp.texture = frameTexs[0];
+            applyXf();
+            if (p.autoplay && frames > 1) {
+              const t0 = performance.now();
+              let last = 0;
+              addTicker(view, () => {
+                const i = Math.floor((performance.now() - t0) / 1000 * fps) % frames;
+                if (i !== last) { last = i; sp.texture = frameTexs[i]; applyXf(); }
+              });
+            }
+          });
+        } else {
+          const g = new PIXI.Graphics();
+          fillRoundRect(g, 0, 0, w, h, 0, 0xffffff, .06);
+          dashedRect(g, 0, 0, w, h, 1, 0x8a90a5, 1, 4, 3);
+          view.addChild(g);
+          const row = new PIXI.Container();
+          const t1 = txt('动画 ', { size: 12, color: '#9aa1b5' });
+          const t2 = txt('1', { size: 12, color: '#ffd76a' });
+          const t3 = txt('/' + frames + '帧', { size: 12, color: '#9aa1b5' });
+          row.addChild(t1, t2, t3);
+          view.addChild(row);
+          const layout = () => {
+            t2.x = t1.width + 3;
+            t3.x = t2.x + t2.width + 3;
+            row.x = (w - (t3.x + t3.width)) / 2;
+            row.y = (h - t1.height) / 2;
+          };
+          layout();
+          if (p.autoplay && frames > 1) {
+            const t0 = performance.now();
+            let last = 0;
+            addTicker(view, () => {
+              const i = Math.floor((performance.now() - t0) / 1000 * fps) % frames;
+              if (i !== last) { last = i; t2.text = String(i + 1); layout(); }
+            });
+          }
+        }
+        break;
+      }
+
+      case 'particle': {
+        // PIXI 官方粒子系统：ParticleContainer + Particle（轻量高频更新，position/color 动态上传）
+        const count = Math.max(1, Math.min(500, p.count | 0 || 30));
+        const size = Math.max(1, +p.size || 6);
+        const speed = Math.max(.1, +p.speed || 1);
+        const mode = p.mode || 'fountain';
+        if (!runMode) {
+          const g = new PIXI.Graphics();
+          dashedRect(g, 0, 0, w, h, 1, 0xffd76a, .4, 4, 3);
+          view.addChild(g);
+        }
+        const useTex = cb => {
+          const url = p.src ? assetSrc(p.src) : '';
+          if (url) return loadTexture(url, cb);
+          // 无贴图：内置白色光点（靠 tint 染色）
+          cb(canvasTex('particle-dot', 24, 24, (ctx, tw, th) => {
+            const rg = ctx.createRadialGradient(tw / 2, th / 2, 0, tw / 2, th / 2, tw / 2);
+            rg.addColorStop(0, 'rgba(255,255,255,1)');
+            rg.addColorStop(.4, 'rgba(255,255,255,.9)');
+            rg.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = rg;
+            ctx.fillRect(0, 0, tw, th);
+          }));
+        };
+        useTex(tex => {
+          if (view.destroyed) return;
+          const pc = new PIXI.ParticleContainer({ dynamicProperties: { position: true, color: true } });
+          // 粒子限制在节点范围内（飞出边界裁掉）
+          const m = new PIXI.Graphics();
+          m.rect(0, 0, w, h).fill(0xffffff);
+          view.addChild(m);
+          pc.mask = m;
+          view.addChild(pc);
+          const rnd = (a, b) => a + Math.random() * (b - a);
+          const sc = size / Math.max(tex.width, 1);
+          const reset = pt => {
+            pt.__life = 0;
+            if (mode === 'snow') {                       // 飘落：顶部随机生成，正弦摆动下落
+              pt.x = rnd(0, w); pt.y = -size;
+              pt.__vx = 0; pt.__vy = rnd(30, 80) * speed;
+              pt.__max = (h + size * 2) / pt.__vy;
+              pt.__seed = rnd(0, Math.PI * 2);
+            } else if (mode === 'burst') {               // 爆发：中心向四周循环喷射
+              pt.x = w / 2; pt.y = h / 2;
+              const a = rnd(0, Math.PI * 2), v = rnd(40, 160) * speed;
+              pt.__vx = Math.cos(a) * v; pt.__vy = Math.sin(a) * v;
+              pt.__max = rnd(.6, 1.2);
+            } else {                                     // 喷泉：底部中央上喷，重力回落
+              pt.x = w / 2 + rnd(-w * .06, w * .06); pt.y = h;
+              pt.__vx = rnd(-40, 40) * speed; pt.__vy = -rnd(180, 300) * speed;
+              pt.__max = rnd(1, 1.8);
+            }
+          };
+          const parts = [];
+          for (let i = 0; i < count; i++) {
+            const pt = new PIXI.Particle({ texture: tex, anchorX: .5, anchorY: .5, scaleX: sc, scaleY: sc, tint: p.color || '#ffd76a' });
+            reset(pt);
+            pt.__life = rnd(0, pt.__max);                // 随机相位，避免同生同灭
+            pc.addParticle(pt);
+            parts.push(pt);
+          }
+          addTicker(view, tk => {
+            const dt = Math.min(.1, tk.deltaMS / 1000);
+            for (const pt of parts) {
+              pt.__life += dt;
+              if (pt.__life >= pt.__max) reset(pt);
+              if (mode === 'fountain') pt.__vy += 260 * speed * dt;
+              if (mode === 'snow') pt.x += Math.sin(pt.__life * 2 + pt.__seed) * 14 * dt;
+              pt.x += pt.__vx * dt;
+              pt.y += pt.__vy * dt;
+              const t = pt.__life / pt.__max;
+              pt.alpha = mode === 'snow' ? Math.min(1, (1 - t) * 5) : 1 - t;
+            }
+          });
+        });
+        break;
+      }
+
+      /* ---------- 容器 ---------- */
+      case 'panel': {
+        const g = new PIXI.Graphics();
+        fillRoundRect(g, 0, 0, w, h, 6, 0x141824, .85);
+        strokeRoundRect(g, 0, 0, w, h, 6, 1, 0x3a4568);
+        g.alpha = p.opacity != null ? +p.opacity : .85;
+        view.addChild(g);
+        break;
+      }
+
+      case 'list': {
+        const rows = Math.max(1, Math.min(30, p.rows | 0 || 5));
+        const g = new PIXI.Graphics();
+        fillRoundRect(g, 0, 0, w, h, 4, 0x0a0c14, .75);
+        strokeRoundRect(g, 0, 0, w, h, 4, 1, 0x3a4568);
+        // padding 3 + 行高 24 + gap 2（超出裁掉）
+        for (let i = 0; i < rows; i++) {
+          const y = 4 + i * 26;
+          if (y + 24 > h - 4) break;
+          fillRoundRect(g, 4, y, w - 8, 24, 3, 0x262e42);
+        }
+        view.addChild(g);
+        break;
+      }
+
+      case 'bag': {
+        const cols = Math.max(1, Math.min(12, p.cols | 0 || 8));
+        const rows = Math.max(1, Math.min(20, p.rows | 0 || 8));
+        const count = Math.max(0, Math.min(cols * rows, p.count | 0));
+        // 绑定数据表时从工程数据库取物品，否则用演示数据
+        const DB = (p.table && State.project.db && State.project.db[p.table] && State.project.db[p.table].length) ? State.project.db[p.table] : null;
+        const bg = new PIXI.Graphics();
+        fillRoundRect(bg, 0, 0, w, h, 6, 0x0f121c, .92);
+        strokeRoundRect(bg, 0, 0, w, h, 6, 1, 0x3a4568);
+        view.addChild(bg);
+        const pad = 5;                               // 1px 边框 + 4px padding
+        const innerW = w - pad * 2, innerH = h - pad * 2;
+        const gap = 3;
+        const cell = (innerW - (cols - 1) * gap) / cols;
+        const gridH = rows * cell + (rows - 1) * gap;
+        const maskG = new PIXI.Graphics().rect(pad, pad, innerW, innerH).fill(0xffffff);
+        view.addChild(maskG);
+        const grid = new PIXI.Container();
+        grid.x = pad; grid.y = pad;
+        grid.mask = maskG;
+        view.addChild(grid);
+        const cells = [];
+        let selected = -1;
+        for (let i = 0; i < cols * rows; i++) {
+          const cx = (i % cols) * (cell + gap);
+          const cy = Math.floor(i / cols) * (cell + gap);
+          const cg = new PIXI.Graphics();
+          cg.x = cx; cg.y = cy;
+          grid.addChild(cg);
+          const hasItem = i < count;
+          let name = '', cnt = 0, iconStr = '', qc = 0x313a55;
+          if (hasItem) {
+            if (DB) {
+              const r = DB[i % DB.length];
+              name = r.name || '';
+              cnt = (r.count != null && r.count !== '') ? +r.count : 1;
+              iconStr = r.icon || '';
+              qc = BAG_QCOLOR[(+r.quality || 0) % 5];
+            } else {
+              name = BAG_NAMES[i % 8];
+              cnt = ((i * 37) % 98) + 1;
+              iconStr = BAG_ICONS[i % 8];
+              qc = BAG_QCOLOR[(i * 3) % 5];
+            }
+          }
+          const info = {
+            x: cx, y: cy, size: cell, hasItem,
+            name, cnt,
+          };
+          info.draw = on => {
+            cg.clear();
+            fillRoundRect(cg, 0, 0, cell, cell, 4, 0x1a2030);
+            strokeRoundRect(cg, 0, 0, cell, cell, 4, 1, on ? 0xffd76a : 0x313a55);
+            if (on) strokeRoundRect(cg, 1, 1, cell - 2, cell - 2, 3, 1, 0xffd76a);
+            if (hasItem) {
+              fillRoundRect(cg, 2, 2, cell - 4, cell - 4, 3, 0xffffff, .05);
+              strokeRoundRect(cg, 2, 2, cell - 4, cell - 4, 3, 1, qc);
+            }
+          };
+          info.draw(false);
+          if (hasItem) {
+            const ic = txt(iconStr || (name ? name.slice(0, 1) : '·'), { size: 15 });
+            ic.anchor.set(.5);
+            ic.x = cx + cell / 2; ic.y = cy + cell / 2;
+            grid.addChild(ic);
+            const b = txt(String(info.cnt), { size: 9, weight: '600', shadow: true });
+            b.anchor.set(1, 1);
+            b.x = cx + cell - 3; b.y = cy + cell - 1;
+            grid.addChild(b);
+          }
+          cells.push(info);
+        }
+        view.__bag = {
+          grid, pad, cols, gap,
+          cellSize: cell, cells,
+          viewW: innerW, viewH: innerH, contentH: gridH,
+          setSelected(i) {
+            if (selected >= 0 && cells[selected]) cells[selected].draw(false);
+            selected = i;
+            if (selected >= 0 && cells[selected]) cells[selected].draw(true);
+          },
+        };
+        break;
+      }
+
+      case 'hlist': {
+        const count = Math.max(1, Math.min(30, p.count | 0 || 8));
+        const cw = Math.max(20, +p.cellW || 100);
+        const ch = Math.max(20, +p.cellH || 200);
+        const gap = Math.max(0, +p.gap || 0);
+        const bg = new PIXI.Graphics();
+        fillRoundRect(bg, 0, 0, w, h, 6, 0x0f121c, .92);
+        strokeRoundRect(bg, 0, 0, w, h, 6, 1, 0x3a4568);
+        view.addChild(bg);
+        const pad = 5;
+        const innerW = w - pad * 2, innerH = h - pad * 2;
+        const trackW = count * cw + (count - 1) * gap;
+        const maskG = new PIXI.Graphics().rect(pad, pad, innerW, innerH).fill(0xffffff);
+        view.addChild(maskG);
+        const track = new PIXI.Container();
+        track.x = pad; track.y = pad;
+        track.mask = maskG;
+        view.addChild(track);
+        const cells = [];
+        let selected = -1;
+        const cellY = (innerH - ch) / 2;
+        for (let i = 0; i < count; i++) {
+          const cx = i * (cw + gap);
+          const cg = new PIXI.Graphics();
+          cg.x = cx; cg.y = cellY;
+          track.addChild(cg);
+          const info = { x: cx, y: cellY, w: cw, h: ch, name: HL_NAMES[i % 8] };
+          info.draw = on => {
+            cg.clear();
+            fillRoundRect(cg, 0, 0, cw, ch, 6, 0x1a2030);
+            strokeRoundRect(cg, 0, 0, cw, ch, 6, 1, on ? 0xffd76a : 0x313a55);
+            if (on) strokeRoundRect(cg, 1, 1, cw - 2, ch - 2, 5, 1, 0xffd76a);
+          };
+          info.draw(false);
+          const cc = new PIXI.Container();
+          cc.x = cx; cc.y = cellY;
+          track.addChild(cc);
+          vstack(cc, [
+            txt(HL_ICONS[i % 8], { size: 30 }),
+            txt(HL_NAMES[i % 8], { size: 13, color: '#d7dcee', weight: '600' }),
+            txt('No.' + (i + 1), { size: 10, color: '#8b93ad' }),
+          ], cw, ch, 8);
+          cells.push(info);
+        }
+        view.__hlist = {
+          track, pad, cells,
+          viewW: innerW, viewH: innerH, contentW: trackW,
+          setSelected(i) {
+            if (selected >= 0 && cells[selected]) cells[selected].draw(false);
+            selected = i;
+            if (selected >= 0 && cells[selected]) cells[selected].draw(true);
+          },
+        };
+        break;
+      }
+
+      /* ---------- 控件 ---------- */
+      case 'button': {
+        const bgc = p.bg || '#2e6bd6';
+        const m = 10;                                // 阴影出血边距
+        const key = `btn:${bgc}:${Math.round(w)}x${Math.round(h)}`;
+        const tex = canvasTex(key, w + m * 2, h + m * 2 + 3, ctx => {
+          const r = 8;
+          const rr = (x, y, ww, hh) => { ctx.beginPath(); ctx.roundRect(x, y, ww, hh, r); };
+          // 外阴影：0 3px 0 + 0 4px 8px
+          ctx.fillStyle = 'rgba(0,0,0,.35)';
+          rr(m, m + 3, w, h); ctx.fill();
+          ctx.save();
+          ctx.shadowColor = 'rgba(0,0,0,.35)';
+          ctx.shadowBlur = 8; ctx.shadowOffsetY = 4;
+          ctx.fillStyle = bgc; rr(m, m, w, h); ctx.fill();
+          ctx.restore();
+          // 底色 + 立体渐变
+          ctx.fillStyle = bgc; rr(m, m, w, h); ctx.fill();
+          const gr = ctx.createLinearGradient(0, m, 0, m + h);
+          gr.addColorStop(0, 'rgba(255,255,255,.32)');
+          gr.addColorStop(.46, 'rgba(255,255,255,.08)');
+          gr.addColorStop(.54, 'rgba(0,0,0,.08)');
+          gr.addColorStop(1, 'rgba(0,0,0,.22)');
+          ctx.fillStyle = gr; rr(m, m, w, h); ctx.fill();
+          // 内侧高光 / 暗边
+          ctx.save(); rr(m, m, w, h); ctx.clip();
+          ctx.fillStyle = 'rgba(255,255,255,.4)'; ctx.fillRect(m, m, w, 1);
+          ctx.fillStyle = 'rgba(0,0,0,.3)'; ctx.fillRect(m, m + h - 1, w, 1);
+          ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(m, m, 1, h);
+          ctx.fillStyle = 'rgba(0,0,0,.12)'; ctx.fillRect(m + w - 1, m, 1, h);
+          ctx.restore();
+        });
+        const sp = new PIXI.Sprite(tex);
+        sp.x = -m; sp.y = -m;
+        view.addChild(sp);
+        const t = txt(p.text || '按钮', {
+          size: p.size || 14, color: p.color || '#fff',
+          weight: '600', letterSpacing: 1, shadow: true, shadowAlpha: .45,
+        });
+        t.anchor.set(.5);
+        t.x = w / 2; t.y = h / 2;
+        view.addChild(t);
+        view.__setText = s => { t.text = s; };
+        view.__button = { body: sp, label: t };
+        break;
+      }
+
+      case 'progressbar': {
+        const v = Math.max(0, Math.min(100, +p.value || 0));
+        const r = h / 2;
+        const g = new PIXI.Graphics();
+        fillRoundRect(g, 0, 0, w, h, r, 0x40100e);
+        strokeRoundRect(g, 0, 0, w, h, r, 1, 0x7a3b2e);
+        view.addChild(g);
+        if (v > 0) {
+          const maskG = new PIXI.Graphics();
+          fillRoundRect(maskG, 1, 1, w - 2, h - 2, r - 1, 0xffffff);
+          const fg = new PIXI.Graphics();
+          fg.rect(1, 1, (w - 2) * v / 100, h - 2).fill(p.color || '#ff5340');
+          fg.mask = maskG;
+          view.addChild(maskG, fg);
+        }
+        break;
+      }
+
+      case 'tabs': {
+        const items = String(p.items || '').split(',').filter(Boolean).map(s => s.trim());
+        const n = items.length;
+        if (!n) break;
+        const gap = 2;
+        const cw = (w - (n - 1) * gap) / n;
+        const rects = [];
+        let active = p.active | 0;
+        items.forEach((label, i) => {
+          const x = i * (cw + gap);
+          const cg = new PIXI.Graphics();
+          cg.x = x;
+          view.addChild(cg);
+          const t = txt(label, { size: 13, color: '#aabbcc' });
+          t.anchor.set(.5);
+          t.x = x + cw / 2; t.y = h / 2;
+          view.addChild(t);
+          const draw = on => {
+            cg.clear();
+            fillRoundRect(cg, 0, 0, cw, h, 0, on ? 0x2e6bd6 : 0x1a2030);
+            strokeRoundRect(cg, 0, 0, cw, h, 0, 1, 0x333c56);
+            t.style.fill = on ? '#ffffff' : '#aabbcc';
+          };
+          draw(i === active);
+          rects.push({ x, w: cw, draw });
+        });
+        view.__tabs = {
+          items: rects,
+          setActive(i) {
+            rects.forEach((r2, j) => r2.draw(j === i));
+            active = i;
+          },
+        };
+        break;
+      }
+
+      case 'input': {
+        const g = new PIXI.Graphics();
+        fillRoundRect(g, 0, 0, w, h, 4, 0xffffff);
+        strokeRoundRect(g, 0, 0, w, h, 4, 1, 0x999999);
+        view.addChild(g);
+        const t = txt(p.placeholder || '', { size: 13, color: '#999999' });
+        t.anchor.set(0, .5);
+        t.x = 9; t.y = h / 2;
+        view.addChild(t);
+        view.__input = { placeholder: t };
+        break;
+      }
+
+      case 'navbar': {
+        const items = String(p.items || '').split(',').filter(Boolean).map(s => s.trim());
+        const n = items.length;
+        if (!n) break;
+        const cw = w / n;
+        const rects = [];
+        let active = p.active | 0;
+        items.forEach((label, i) => {
+          const x = i * cw;
+          const cg = new PIXI.Graphics();
+          cg.x = x;
+          view.addChild(cg);
+          const t = txt(label, { size: 14, color: '#cfd6ee' });
+          t.anchor.set(.5);
+          t.x = x + cw / 2; t.y = h / 2;
+          view.addChild(t);
+          const draw = on => {
+            cg.clear();
+            cg.rect(0, 0, cw, h).fill(on ? 0x2e6bd6 : 0x202742);
+            if (i < n - 1) cg.rect(cw - 1, 0, 1, h).fill(0x0e1220);
+            t.style.fill = on ? '#ffffff' : '#cfd6ee';
+          };
+          draw(i === active);
+          rects.push({ x, w: cw, label, draw });
+        });
+        view.__navbar = {
+          items: rects,
+          setActive(i) {
+            rects.forEach((r2, j) => r2.draw(j === i));
+            active = i;
+          },
+        };
+        break;
+      }
+
+      case 'infodialog': {
+        const g = new PIXI.Graphics();
+        fillRoundRect(g, 0, 0, w, h, 8, 0x100e08, .92);
+        strokeRoundRect(g, 0, 0, w, h, 8, 2, 0xcaa64c);
+        view.addChild(g);
+        const t = txt(p.text || '', { size: 13, color: '#ffd76a', wrap: Math.max(20, w - 16), align: 'center' });
+        t.anchor.set(.5);
+        t.x = w / 2; t.y = h / 2;
+        view.addChild(t);
+        view.__setText = s => { t.text = s; };
+        break;
+      }
+
+      case 'checkbox': {
+        const bs = 15;
+        const by = (h - bs) / 2;
+        const box = new PIXI.Graphics();
+        view.addChild(box);
+        const mark = txt('✓', { size: 11, color: '#ffffff' });
+        mark.anchor.set(.5);
+        mark.x = bs / 2; mark.y = by + bs / 2;
+        view.addChild(mark);
+        const t = txt(p.text || '', { size: 13, color: '#ffffff' });
+        t.anchor.set(0, .5);
+        t.x = bs + 6; t.y = h / 2;
+        view.addChild(t);
+        let checked = !!p.checked;
+        const draw = () => {
+          box.clear();
+          if (checked) fillRoundRect(box, 0, by, bs, bs, 3, 0x2e6bd6);
+          strokeRoundRect(box, 0, by, bs, bs, 3, 1, 0x888888);
+          mark.visible = checked;
+        };
+        draw();
+        view.__checkbox = {
+          get checked() { return checked; },
+          setChecked(b) { checked = !!b; draw(); },
+        };
+        break;
+      }
+
+      case 'slider': {
+        let val = Math.max(0, Math.min(100, +p.value || 0));
+        const g = new PIXI.Graphics();
+        view.addChild(g);
+        const thumb = new PIXI.Graphics();
+        thumb.circle(0, 0, 7).fill(0xffffff).stroke({ width: 2, color: 0x2e6bd6 });
+        view.addChild(thumb);
+        const draw = () => {
+          const ty = (h - 6) / 2;
+          g.clear();
+          fillRoundRect(g, 0, ty, w, 6, 3, 0x333c56);
+          if (val > 0) fillRoundRect(g, 0, ty, w * val / 100, 6, 3, 0x2e6bd6);
+          thumb.x = w * val / 100;
+          thumb.y = h / 2;
+        };
+        draw();
+        view.__slider = {
+          get value() { return val; },
+          setValue(v) { val = Math.max(0, Math.min(100, +v || 0)); draw(); },
+        };
+        break;
+      }
+
+      case 'rigidbody': {
+        const col = p.isKinematic ? 0xffa62e : 0x5cd65c;
+        const colS = p.isKinematic ? '#ffa62e' : '#5cd65c';
+        const g = new PIXI.Graphics();
+        fillRoundRect(g, 0, 0, w, h, 4, col, .08);
+        dashedRect(g, 0, 0, w, h, 1, col, 1, 5, 4);
+        view.addChild(g);
+        const meta = `M:${p.mass} · ${p.isKinematic ? 'Kinematic' : (p.useGravity ? 'Gravity' : 'No Gravity')}`;
+        const t3 = txt(meta, { size: 9, color: colS });
+        t3.alpha = .75;
+        vstack(view, [
+          txt('◍', { size: 20, color: colS }),
+          txt('Rigidbody', { size: 11, color: colS, weight: '600', letterSpacing: .5 }),
+          t3,
+        ], w, h, 2);
+        break;
+      }
+
+      case 'collider': {
+        const MAT = { bouncy: '弹性', icy: '冰面', wooden: '木质', metal: '金属' };
+        const col = p.isTrigger ? 0x2ee6c8 : 0x5cd65c;
+        const colS = p.isTrigger ? '#2ee6c8' : '#5cd65c';
+        const g = new PIXI.Graphics();
+        fillRoundRect(g, 0, 0, w, h, 2, col, p.isTrigger ? .06 : .05);
+        if (p.isTrigger) dashedRect(g, 0, 0, w, h, 2, col, 1, 2, 3);
+        else strokeRoundRect(g, 0, 0, w, h, 2, 2, col);
+        view.addChild(g);
+        const t3 = txt(p.isTrigger ? 'Trigger' : (MAT[p.material] || 'Collision'), { size: 9, color: colS });
+        t3.alpha = .75;
+        vstack(view, [
+          txt('▣', { size: 16, color: colS }),
+          txt('Collider', { size: 11, color: colS, weight: '600', letterSpacing: .5 }),
+          t3,
+        ], w, h, 1);
+        break;
+      }
+
+      case 'capsule': {
+        const MAT = { bouncy: '弹性', icy: '冰面', wooden: '木质', metal: '金属' };
+        const unit = Math.min(w, h);
+        const r = Math.max(2, (p.radius != null ? +p.radius : 0.5) * unit);
+        const H = Math.max((+p.height || 2) * unit, 2 * r);
+        let cw2, ch2;                                // 胶囊像素宽高（按方向）
+        if (p.direction === 'x') { cw2 = H; ch2 = 2 * r; }
+        else if (p.direction === 'z') { cw2 = 2 * r; ch2 = 2 * r; }
+        else { cw2 = 2 * r; ch2 = H; }
+        cw2 = Math.min(cw2, w); ch2 = Math.min(ch2, h);  // max-width/height:100%
+        const col = p.isTrigger ? 0x2ee6c8 : 0x5cd65c;
+        const colS = p.isTrigger ? '#2ee6c8' : '#5cd65c';
+        const cap = new PIXI.Container();
+        cap.x = (w - cw2) / 2; cap.y = (h - ch2) / 2;
+        view.addChild(cap);
+        const rad = Math.min(cw2, ch2) / 2;
+        const g = new PIXI.Graphics();
+        fillRoundRect(g, 0, 0, cw2, ch2, rad, col, p.isTrigger ? .06 : .05);
+        if (p.isTrigger) dashedRect(g, 0, 0, cw2, ch2, 2, col, 1, 2, 3);
+        else strokeRoundRect(g, 0, 0, cw2, ch2, rad, 2, col);
+        cap.addChild(g);
+        const t3 = txt(p.isTrigger ? 'Trigger' : (MAT[p.material] || 'Collision'), { size: 9, color: colS });
+        t3.alpha = .75;
+        vstack(cap, [
+          txt('⬭', { size: 16, color: colS }),
+          txt('Capsule', { size: 11, color: colS, weight: '600', letterSpacing: .5 }),
+          t3,
+        ], cw2, ch2, 1);
+        break;
+      }
+
+      /* ---------- 游戏 ---------- */
+      case 'tilemap': {
+        // 瓦片地图：无背景色，仅格子线；障碍格子红色半透标记（编辑器中点选/框选格子，右键切换障碍；绑定地图资源时以资源数据为准）
+        const ref = p.map && State.project.tilemaps ? State.project.tilemaps.find(t => t.id === p.map) : null;
+        const cell = ref ? ref.cell : (p.cell | 0 || 32);
+        const obsList = ref ? ref.obstacles : p.obstacles || [];
+        const g = new PIXI.Graphics();
+        for (let x = 0; x <= w; x += cell) g.rect(x, 0, 1, h).fill({ color: 0x8c7d5a, alpha: .35 });
+        for (let y = 0; y <= h; y += cell) g.rect(0, y, w, 1).fill({ color: 0x8c7d5a, alpha: .35 });
+        obsList.forEach(k => {
+          const [c, r] = String(k).split(',').map(Number);
+          const ox = c * cell, oy = r * cell;
+          if (c < 0 || r < 0 || ox >= w || oy >= h) return;
+          g.rect(ox + 1, oy + 1, Math.min(cell, w - ox) - 2, Math.min(cell, h - oy) - 2).fill({ color: 0xd23a3a, alpha: .4 });
+        });
+        view.addChild(g);
+        break;
+      }
+
+      case 'player': {
+        // 缩放与水平翻转：围绕角色中心生效（锚点居中，翻转用负缩放）
+        const scale = Math.max(.05, +p.scale || 1);
+        const fx = p.flipX ? -1 : 1;
+        const url = p.src ? assetSrc(p.src) : '';
+        if (url) {
+          // 绑定雪碧图：按图片配置（列/行/总帧数/帧率）播放序列帧，同动画组件
+          const cols = Math.max(1, p.cols | 0 || 1);
+          const rows = Math.max(1, p.rows | 0 || 1);
+          const frames = Math.max(1, Math.min(cols * rows, p.frames | 0 || cols * rows));
+          const fps = Math.max(1, Math.min(60, +p.fps || 8));
+          const sp = new PIXI.Sprite(PIXI.Texture.EMPTY);
+          sp.anchor.set(.5);
+          sp.x = w / 2; sp.y = h / 2;
+          view.addChild(sp);
+          const applyXf = () => {
+            sp.width = w * scale; sp.height = h * scale;
+            sp.scale.x = Math.abs(sp.scale.x) * fx;
+          };
+          loadTexture(url, tex => {
+            if (view.destroyed) return;
+            tex.source.scaleMode = 'nearest';          // image-rendering: pixelated
+            const fw = tex.width / cols, fh = tex.height / rows;
+            const frameTexs = [];
+            for (let i = 0; i < frames; i++) {
+              frameTexs.push(new PIXI.Texture({
+                source: tex.source,
+                frame: new PIXI.Rectangle((i % cols) * fw, Math.floor(i / cols) * fh, fw, fh),
+              }));
+            }
+            sp.texture = frameTexs[0];
+            applyXf();
+            if (p.autoplay && frames > 1) {
+              const t0 = performance.now();
+              let last = 0;
+              addTicker(view, () => {
+                const i = Math.floor((performance.now() - t0) / 1000 * fps) % frames;
+                if (i !== last) { last = i; sp.texture = frameTexs[i]; applyXf(); }
+              });
+            }
+          });
+          break;
+        }
+        const bw = Math.max(2, Math.round(w * .55));
+        const bh = Math.max(2, Math.round(h * .88));
+        const tex = canvasTex(`player:${bw}x${bh}`, bw, bh, ctx => {
+          const gr = ctx.createLinearGradient(0, 0, 0, bh);
+          gr.addColorStop(.3, '#8a8f9c');
+          gr.addColorStop(.9, '#565b68');
+          ctx.beginPath(); ctx.roundRect(0, 0, bw, bh, [6, 6, 3, 3]);
+          ctx.fillStyle = gr; ctx.fill();
+          // 头部肤色圆（radial ellipse at 50% 22%, #e8d3b0 18%）
+          const cx = bw / 2, cy = bh * .22;
+          const R = Math.hypot(Math.max(cx, bw - cx), Math.max(cy, bh - cy)) * .18;
+          ctx.save();
+          ctx.beginPath(); ctx.roundRect(0, 0, bw, bh, [6, 6, 3, 3]); ctx.clip();
+          ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2);
+          ctx.fillStyle = '#e8d3b0'; ctx.fill();
+          ctx.restore();
+        });
+        const sp = new PIXI.Sprite(tex);
+        sp.anchor.set(.5);
+        sp.x = w / 2; sp.y = h - bh / 2;               // 脚底贴底，围绕躯干中心缩放/翻转
+        sp.width = bw * scale; sp.height = bh * scale;
+        sp.scale.x = Math.abs(sp.scale.x) * fx;
+        view.addChild(sp);
+        break;
+      }
+
+      case 'avatar': {
+        const hs = h;                                // 头像框：正方形，高度=组件高
+        const headUrl = p.src ? assetSrc(p.src) : '';
+        if (headUrl) {
+          const maskG = new PIXI.Graphics();
+          fillRoundRect(maskG, 2, 2, hs - 4, hs - 4, 4, 0xffffff);
+          const sp = new PIXI.Sprite(PIXI.Texture.EMPTY);
+          sp.mask = maskG;
+          view.addChild(maskG, sp);
+          loadTexture(headUrl, tex => {
+            if (view.destroyed) return;
+            sp.texture = tex;
+            const s = Math.max((hs - 4) / tex.width, (hs - 4) / tex.height);
+            sp.scale.set(s);
+            sp.x = 2 + (hs - 4 - tex.width * s) / 2;
+            sp.y = 2 + (hs - 4 - tex.height * s) / 2;
+          });
+        } else {
+          const tex = canvasTex(`avhead:${Math.round(hs)}`, hs, hs, ctx => {
+            const cx = hs / 2, cy = hs * .38;
+            const R = Math.hypot(cx, hs - cy);
+            const gr = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+            gr.addColorStop(0, '#d8b98a'); gr.addColorStop(.30, '#d8b98a');
+            gr.addColorStop(.32, '#23324a'); gr.addColorStop(1, '#23324a');
+            ctx.beginPath(); ctx.roundRect(1, 1, hs - 2, hs - 2, 5);
+            ctx.fillStyle = gr; ctx.fill();
+          });
+          view.addChild(new PIXI.Sprite(tex));
+        }
+        const headG = new PIXI.Graphics();
+        strokeRoundRect(headG, 0, 0, hs, hs, 6, 2, 0xcaa64c);
+        view.addChild(headG);
+        // 右侧信息列（相对居中上移 10px）
+        const x0 = hs + 6;
+        const lvT = txt('lv.' + (p.level | 0 || 1), { size: 12, color: '#ffffff', shadow: true });
+        const nickT = p.name ? txt(p.name, { size: 14, color: '#ffffff', shadow: true }) : null;
+        const lineH = Math.max(lvT.height, nickT ? nickT.height : 0);
+        const total = lineH + 3 + 6;
+        const y0 = h / 2 - 10 - total / 2;
+        lvT.x = x0; lvT.y = y0 + lineH - lvT.height;
+        view.addChild(lvT);
+        if (nickT) {
+          nickT.x = x0 + lvT.width + 10;
+          nickT.y = y0 + lineH - nickT.height;
+          view.addChild(nickT);
+        }
+        // 血条 100×6
+        const barY = y0 + lineH + 3;
+        const barG = new PIXI.Graphics();
+        fillRoundRect(barG, x0, barY, 100, 6, 3, 0x2b0d0b);
+        strokeRoundRect(barG, x0, barY, 100, 6, 3, 1, 0x86452f);
+        view.addChild(barG);
+        const hp = Math.max(0, Math.min(100, +p.hp || 70));
+        if (hp > 0) {
+          const strip = canvasTex('hbfill:4', 4, 4, ctx => {
+            const gr = ctx.createLinearGradient(0, 0, 0, 4);
+            gr.addColorStop(0, '#ff6a52'); gr.addColorStop(1, '#a51408');
+            ctx.fillStyle = gr; ctx.fillRect(0, 0, 4, 4);
+          });
+          const fsp = new PIXI.Sprite(strip);
+          fsp.x = x0 + 1; fsp.y = barY + 1;
+          fsp.width = 98 * hp / 100; fsp.height = 4;
+          view.addChild(fsp);
+        }
+        break;
+      }
+
+      case 'currency': {
+        const g = new PIXI.Graphics();
+        fillRoundRect(g, 0, 0, w, h, h / 2, 0x000000, .55);
+        strokeRoundRect(g, 0, 0, w, h, h / 2, 1, 0x666666);
+        view.addChild(g);
+        const blue = p.kind === 'blue';
+        const tex = canvasTex('coin:' + (blue ? 'blue' : 'gold'), 18, 18, ctx => {
+          const gr = ctx.createRadialGradient(18 * .35, 18 * .3, 0, 18 * .35, 18 * .3, 16);
+          if (blue) { gr.addColorStop(0, '#a8d8ff'); gr.addColorStop(.7, '#1766c4'); gr.addColorStop(1, '#1766c4'); }
+          else { gr.addColorStop(0, '#ffe89a'); gr.addColorStop(.7, '#d4a017'); gr.addColorStop(1, '#d4a017'); }
+          ctx.beginPath(); ctx.arc(9, 9, 9, 0, Math.PI * 2);
+          ctx.fillStyle = gr; ctx.fill();
+        });
+        const coin = new PIXI.Sprite(tex);
+        coin.x = 4; coin.y = (h - 18) / 2;
+        view.addChild(coin);
+        const t = txt(p.amount, { size: 13, color: '#ffffff' });
+        t.anchor.set(0, .5);
+        t.x = 4 + 18 + 6; t.y = h / 2;
+        view.addChild(t);
+        view.__setText = s => { t.text = s; };
+        break;
+      }
+
+      case 'skillbar': {
+        const slots = Math.max(1, Math.min(12, p.slots | 0 || 6));
+        const gap = 6;
+        const row = w > h;                               // 自动适应：宽>高横排，否则竖排
+        const sw = row ? (w - (slots - 1) * gap) / slots : w;
+        const sh = row ? h : (h - (slots - 1) * gap) / slots;
+        const ICONS = WIDGET_DEMO.skillIcons, KEYS = WIDGET_DEMO.skillKeys;
+        const isz = Math.max(10, Math.min(26, Math.round(Math.min(sw, sh) * .5)));
+        const g = new PIXI.Graphics();     // 底层：格子背景/边框
+        const ov = new PIXI.Graphics();    // 顶层：冷却遮罩
+        const icons = [], nums = [];       // 图标/快捷键 与 倒计时数字（控制层级）
+        for (let i = 0; i < slots; i++) {
+          const x = row ? i * (sw + gap) : 0;
+          const y = row ? 0 : i * (sh + gap);
+          const cd = (i % 3 === 2);                      // 确定性冷却演示：每第3格
+          const remain = ((i * 7) % 8) + 1;              // 倒计时秒数 1..8
+          const frac = remain / 9;                       // 遮罩高度占比
+          fillRoundRect(g, x, y, sw, sh, 4, 0x16181f);
+          strokeRoundRect(g, x, y, sw, sh, 4, 1, 0x3a3f52);
+          const ic = txt(ICONS[i % ICONS.length], { size: isz });
+          ic.anchor.set(.5);
+          ic.x = x + sw / 2; ic.y = y + sh / 2;
+          if (cd) ic.alpha = .5;
+          icons.push(ic);
+          const key = txt(KEYS[i % KEYS.length], { size: 9, color: '#cfd6ea', bold: true });
+          key.x = x + 3; key.y = y + 1;
+          icons.push(key);
+          if (cd) {
+            ov.roundRect(x + 1, y + 1, sw - 2, Math.max(1, (sh - 2) * frac), 3).fill({ color: 0x080a10, alpha: .62 });
+            const num = txt(remain, { size: 15, color: '#ffffff', bold: true, shadow: true });
+            num.anchor.set(.5);
+            num.x = x + sw / 2; num.y = y + sh / 2;
+            nums.push(num);
+          }
+        }
+        view.addChild(g);                  // 层级：背景 < 图标/快捷键 < 冷却遮罩 < 倒计时数字
+        icons.forEach(c => view.addChild(c));
+        view.addChild(ov);
+        nums.forEach(c => view.addChild(c));
+        break;
+      }
+
+      case 'healthbar': {
+        const v = Math.max(0, Math.min(100, +p.value || 0));
+        const r = h / 2;
+        const g = new PIXI.Graphics();
+        fillRoundRect(g, 0, 0, w, h, r, 0x2b0d0b);
+        strokeRoundRect(g, 0, 0, w, h, r, 1, 0x86452f);
+        view.addChild(g);
+        if (v > 0 && h > 2) {
+          const ih = h - 2;
+          const strip = canvasTex('hbfill:' + Math.round(ih), 4, ih, ctx => {
+            const gr = ctx.createLinearGradient(0, 0, 0, ih);
+            gr.addColorStop(0, '#ff6a52'); gr.addColorStop(1, '#a51408');
+            ctx.fillStyle = gr; ctx.fillRect(0, 0, 4, ih);
+          });
+          const maskG = new PIXI.Graphics();
+          fillRoundRect(maskG, 1, 1, w - 2, ih, r - 1, 0xffffff);
+          const sp = new PIXI.Sprite(strip);
+          sp.x = 1; sp.y = 1;
+          sp.width = (w - 2) * v / 100; sp.height = ih;
+          sp.mask = maskG;
+          view.addChild(maskG, sp);
+        }
+        break;
+      }
+
+      case 'minimap': {
+        const g = new PIXI.Graphics();
+        fillRoundRect(g, 0, 0, w, h, 4, 0xd8d2c2);
+        strokeRoundRect(g, 0, 0, w, h, 4, 2, 0x555555);
+        g.circle(w * .46 + 3, h * .46 + 3, 3).fill(0x2ecc71);
+        view.addChild(g);
+        if (p.title) {
+          const bar = new PIXI.Graphics();
+          bar.rect(2, h - 2 - 20, w - 4, 20).fill({ color: 0x000000, alpha: .65 });
+          view.addChild(bar);
+          const t = txt(p.title, { size: 12, color: '#ffffff' });
+          t.anchor.set(.5);
+          t.x = w / 2; t.y = h - 2 - 10;
+          view.addChild(t);
+        }
+        break;
+      }
+
+      case 'combatpopup': {
+        const t = txt(p.text || '-128', { size: 13, color: '#ff5340', bold: true, shadow: true });
+        t.anchor.set(.5);
+        t.x = w / 2; t.y = h / 2;
+        view.addChild(t);
+        view.__setText = s => { t.text = s; };
+        break;
+      }
+
+      case 'supplybar': {
+        const g = new PIXI.Graphics();
+        fillRoundRect(g, 0, 0, w, h, 4, 0x16181f);
+        strokeRoundRect(g, 0, 0, w, h, 4, 1, 0x3a3f52);
+        view.addChild(g);
+        break;
+      }
+
+      case 'svgpath': {
+        // 路径动画SVG：用浏览器原生 SVG path 解析 d 字符串，按弧长均匀采样后驱动光点沿路径运动
+        if (!runMode) {
+          const g = new PIXI.Graphics();
+          dashedRect(g, 0, 0, w, h, 1, 0xffd76a, .4, 4, 3);
+          view.addChild(g);
+        }
+        const pts = [];
+        try {
+          const pe = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+          pe.setAttribute('d', String(p.path || '').trim());
+          const len = pe.getTotalLength();
+          if (len > 0) {
+            const n = Math.max(2, Math.min(400, Math.ceil(len / 4)));
+            for (let i = 0; i <= n; i++) {
+              const pt = pe.getPointAtLength(len * i / n);
+              pts.push({ x: pt.x, y: pt.y });
+            }
+          }
+        } catch (e) { /* path 非法则不绘制 */ }
+        if (pts.length < 2) break;
+        if (p.showPath !== false) {
+          const line = new PIXI.Graphics();
+          pts.forEach((pt, i) => i ? line.lineTo(pt.x, pt.y) : line.moveTo(pt.x, pt.y));
+          line.stroke({ width: 1.5, color: p.color || '#ffd76a', alpha: .45 });
+          view.addChild(line);
+        }
+        const size = Math.max(2, +p.size || 14);
+        const dur = Math.max(.1, +p.duration || 3);
+        const useTex = cb => {
+          const url = p.src ? assetSrc(p.src) : '';
+          if (url) return loadTexture(url, cb);
+          // 无贴图：复用粒子组件的内置白色光点（靠 tint 染色）
+          cb(canvasTex('particle-dot', 24, 24, (ctx, tw, th) => {
+            const rg = ctx.createRadialGradient(tw / 2, th / 2, 0, tw / 2, th / 2, tw / 2);
+            rg.addColorStop(0, 'rgba(255,255,255,1)');
+            rg.addColorStop(.4, 'rgba(255,255,255,.9)');
+            rg.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = rg;
+            ctx.fillRect(0, 0, tw, th);
+          }));
+        };
+        useTex(tex => {
+          if (view.destroyed) return;
+          const sp = new PIXI.Sprite(tex);
+          sp.anchor.set(.5);
+          sp.scale.set(size / Math.max(tex.width, 1));
+          if (!p.src) sp.tint = p.color || '#ffd76a';
+          sp.x = pts[0].x; sp.y = pts[0].y;
+          view.addChild(sp);
+          let t = 0, done = false;
+          addTicker(view, tk => {
+            if (done) return;
+            t += tk.deltaMS / 1000 / dur;
+            if (t >= 1) {
+              if (p.loop === false) { t = 1; done = true; } else t %= 1;
+            }
+            const f = t * (pts.length - 1);
+            const i = Math.min(pts.length - 2, f | 0);
+            const r = f - i;
+            const a = pts[i], b = pts[i + 1];
+            sp.x = a.x + (b.x - a.x) * r;
+            sp.y = a.y + (b.y - a.y) * r;
+            if (p.src) sp.rotation = Math.atan2(b.y - a.y, b.x - a.x); // 贴图时沿切线朝向
+          });
+        });
+        break;
+      }
+
+      case 'chatbox': {
+        // 聊天框：黑色半透底 + 可切换频道页签 + 多彩频道消息（支持 BBCode）+ 输入栏/纸飞机发送
+        // 交互由预览端通过 view.__chatbox API 绑定（setActive / addMessage）
+        const op = p.opacity != null ? +p.opacity : .8;
+        const fs = Math.max(8, p.size | 0 || 14);
+        const g = new PIXI.Graphics();
+        fillRoundRect(g, 0, 0, w, h, 4, '#000000', op);
+        view.addChild(g);
+        const tabs = String(p.tabs || '综合,世界,队伍,公会').split(/[,，]/).map(s => s.trim()).filter(Boolean);
+        // 频道色：常见频道固定色（共用 WIDGET_DEMO.chatColors），其余按序取调色板
+        const FIXED = Object.assign({}, WIDGET_DEMO.chatColors);
+        const PAL = ['#6fb7ff', '#ff9ad5', '#8fe08f', '#f0a35e', '#b892ff', '#5fd4c9'];
+        let pi = 0;
+        const chColor = name => FIXED[name] || (FIXED[name] = PAL[pi++ % PAL.length]);
+        // 布局
+        const tabH = fs + 14;
+        const inputH = fs + 10;
+        const inputRect = { x: 6, y: h - inputH - 4, w: w - 12, h: inputH };
+        const lineH = fs + 6;
+        const viewH = Math.max(0, h - tabH - 4 - inputH - 8);
+        // 页签行与消息区：重建式渲染，切频道/新消息时重画；消息区独立遮罩作滑动视口
+        const tabRow = new PIXI.Container(); view.addChild(tabRow);
+        const bodyBox = new PIXI.Container(); view.addChild(bodyBox);
+        const msgMask = new PIXI.Graphics();
+        msgMask.rect(0, tabH + 2, w, viewH + 4).fill(0xffffff);
+        view.addChild(msgMask);
+        bodyBox.mask = msgMask;
+        const hit = [];
+        const st = {
+          active: 0,
+          msgs: WIDGET_DEMO.chatMsgs.map(m => ({ ch: m.ch, text: m.text })),
+        };
+        const drawTabs = () => {
+          tabRow.removeChildren().forEach(c => c.destroy());
+          hit.length = 0;
+          let tx = 8;
+          tabs.forEach((name, i) => {
+            const t = txt(name, { size: fs - 1, color: i === st.active ? '#ffd76a' : '#8b96ad' });
+            t.x = tx; t.y = 5;
+            tabRow.addChild(t);
+            if (i === st.active) {
+              const u = new PIXI.Graphics();
+              u.rect(tx, fs + 9, t.width, 2).fill(0xffd76a);
+              tabRow.addChild(u);
+            }
+            hit.push({ x: tx - 5, w: t.width + 10 });
+            tx += t.width + 14;
+          });
+          const sep = new PIXI.Graphics();
+          sep.rect(0, fs + 12, w, 1).fill({ color: 0xffffff, alpha: .12 });
+          tabRow.addChild(sep);
+        };
+        let contentH = 0;
+        const scrollMin = () => Math.min(0, viewH - contentH);
+        const drawMsgs = () => {
+          bodyBox.removeChildren().forEach(c => c.destroy());
+          const cur = tabs[st.active];
+          // 首个频道视为综合频道显示全部，其余按频道名过滤；全量渲染由遮罩裁剪，支持上下滑动
+          const list = st.active === 0 ? st.msgs : st.msgs.filter(m => m.ch === cur);
+          contentH = list.length * lineH;
+          list.forEach((m, i) => {
+            const y = tabH + 4 + i * lineH;
+            const pre = txt(`【${m.ch}】`, { size: fs, color: chColor(m.ch) });
+            pre.x = 8; pre.y = y;
+            bodyBox.addChild(pre);
+            // 正文支持 BBCode：转标记后解析为多段彩色文本，单行横向拼接（溢出由遮罩裁剪）
+            let mx = 8 + pre.width;
+            parseRichText(bbToRich(m.text), { size: fs, color: '#d8dce6' }).forEach(r => {
+              if (r.text === '\n') return;   // 聊天消息单行显示，忽略换行
+              const t = new PIXI.Text({
+                text: r.text,
+                style: { fontFamily: FONT, fontSize: r.size, fill: r.color, fontWeight: r.bold ? '700' : '400', fontStyle: r.italic ? 'italic' : 'normal' },
+              });
+              t.resolution = 2;
+              t.x = mx; t.y = y + (fs + 2 - t.height) / 2 + 1;
+              mx += t.width;
+              bodyBox.addChild(t);
+            });
+          });
+          bodyBox.y = scrollMin();   // 重画后自动滚到最新消息
+          if (view.__chatbox && view.__chatbox.onDraw) view.__chatbox.onDraw();   // 通知外部同步滑动控制器
+        };
+        drawTabs(); drawMsgs();
+        // 底部输入栏 + 纸飞机发送按钮（右下角）
+        const bar = new PIXI.Graphics();
+        fillRoundRect(bar, inputRect.x, inputRect.y, inputRect.w, inputRect.h, 3, '#ffffff', .08);
+        view.addChild(bar);
+        const hint = txt('按 Enter 输入消息', { size: fs - 1, color: '#7f8ba3' });
+        hint.x = 14; hint.y = inputRect.y + (inputRect.h - hint.height) / 2;
+        view.addChild(hint);
+        const ps = fs + 2;
+        const px = inputRect.x + inputRect.w - ps - 7;
+        const py = inputRect.y + (inputRect.h - ps) / 2;
+        const plane = new PIXI.Graphics();
+        plane.poly([px, py, px + ps, py + ps / 2, px, py + ps, px + ps * .28, py + ps / 2]).fill(0xffd76a);
+        view.addChild(plane);
+        const sendRect = { x: px - 9, y: inputRect.y, w: ps + 16, h: inputRect.h };
+        // 整体遮罩防溢出
+        const m = new PIXI.Graphics();
+        m.rect(0, 0, w, h).fill(0xffffff);
+        view.addChild(m);
+        view.children.forEach(c => { if (c !== m && c !== g && c !== bodyBox && c !== msgMask) c.mask = m; });
+        view.__chatbox = {
+          tabH, hit, inputRect, sendRect, hint, viewH,
+          get active() { return st.active; },
+          get scrollMin() { return scrollMin(); },
+          setScroll(off) { bodyBox.y = off; },
+          setActive(i) { if (i >= 0 && i < tabs.length && i !== st.active) { st.active = i; drawTabs(); drawMsgs(); } },
+          addMessage(text, ch) {
+            ch = ch || tabs[st.active] || '综合';
+            st.msgs.push({ ch, text: String(text) });
+            // 每个频道最多保留 30 条，超出时淘汰该频道最旧的一条
+            let cnt = 0;
+            for (const it of st.msgs) if (it.ch === ch) cnt++;
+            if (cnt > 30) st.msgs.splice(st.msgs.findIndex(it => it.ch === ch), 1);
+            drawMsgs();
+          },
+        };
+        break;
+      }
+
+      default: {
+        const g = new PIXI.Graphics();
+        g.rect(0, 0, w, h).fill(0x444444);
+        view.addChild(g);
+      }
+    }
+  }
+
+  /* =====================================================
+   * 场景渲染（清空重建，对应原 renderSceneInto）
+   * ===================================================== */
+  function renderScenePixi(root, scene, runMode) {
+    root.removeChildren().forEach(c => c.destroy({ children: true }));
+    const map = new Map();
+    // 运行模式：隐藏容器时连带隐藏全部后代（PIXI 容器语义）
+    const byId = new Map(scene.nodes.map(n => [n.id, n]));
+    const inHiddenChain = n => {
+      let cur = n, guard = 0;
+      while (cur && guard++ < 99) { if (cur.hidden) return true; cur = byId.get(cur.parent); }
+      return false;
+    };
+    scene.nodes.forEach(node => {
+      if (runMode && inHiddenChain(node)) return;
+      map.set(node.id, buildNodeView(node, runMode));
+    });
+    // 真实嵌套：子视图挂进父容器视图，坐标转为相对父（数据层仍保存绝对坐标）
+    scene.nodes.forEach(node => {
+      const v = map.get(node.id);
+      if (!v) return;
+      const pv = node.parent ? map.get(node.parent) : null;
+      if (pv) {
+        const pn = byId.get(node.parent);
+        v.__parentNode = pn;
+        v.x = node.x - pn.x;
+        v.y = node.y - pn.y;
+        pv.addChild(v);
+      } else {
+        root.addChild(v);
+      }
+    });
+    root.__views = map;
+    return map;
+  }
+
+  /** 按节点 id 取视图 */
+  function getView(root, id) {
+    return root.__views ? root.__views.get(id) : null;
+  }
+
+  return {
+    createPixiStage, resizeStage,
+    buildNodeView, rebuildNodeView, syncNodeView,
+    renderScenePixi, getView,
+    loadTexture, txt,
+  };
+})();

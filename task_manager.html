@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>任务管理</title>
+<style>
+  :root {
+    --bg-primary: #0f0f1a; --bg-secondary: #1a1a2e; --bg-card: #1e1e36;
+    --border: rgba(255,255,255,0.06); --border-hover: rgba(99,140,255,0.4);
+    --accent: #638cff; --accent-glow: rgba(99,140,255,0.25); --accent-hover: #7da1ff;
+    --danger: #ff6b8a; --success: #4ecdc4; --warning: #ffd166;
+    --text-primary: #f0f0f5; --text-secondary: #a0a0b8; --text-muted: #6b6b82;
+    --radius: 10px; --radius-sm: 6px;
+    --shadow: 0 8px 32px rgba(0,0,0,0.35);
+    --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Roboto, sans-serif;
+    background: var(--bg-primary); color: var(--text-primary);
+    display: flex; flex-direction: column; overflow: hidden; font-size: 12px; user-select: none;
+  }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.15); }
+  button, input, select, textarea { font-family: inherit; }
+
+  /* ---------- Header ---------- */
+  header {
+    padding: 10px 20px; background: linear-gradient(180deg, rgba(30,30,54,0.98), rgba(26,26,46,0.95));
+    border-bottom: 1px solid var(--border); z-index: 10;
+    display: flex; align-items: center; gap: 14px; flex-shrink: 0;
+    box-shadow: 0 1px 20px rgba(0,0,0,0.2);
+  }
+  header h1 { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  header h1::before {
+    content: ''; display: inline-block; width: 26px; height: 26px;
+    background: linear-gradient(135deg, #a78bfa, var(--accent));
+    border-radius: 7px; box-shadow: 0 2px 12px rgba(167,139,250,0.25);
+  }
+  header .subtitle { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
+  header .spacer { flex: 1; }
+  .btn {
+    background: linear-gradient(135deg, var(--accent), #5070e0); color: #fff; border: none;
+    padding: 6px 14px; border-radius: var(--radius-sm); cursor: pointer;
+    font-size: 12px; font-weight: 500; transition: var(--transition);
+    user-select: none; box-shadow: 0 2px 8px rgba(99,140,255,0.2); white-space: nowrap;
+  }
+  .btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn.ghost { background: transparent; border: 1px solid var(--border); box-shadow: none; color: var(--text-secondary); }
+  .btn.ghost:hover { border-color: var(--border-hover); color: var(--text-primary); }
+  .btn.danger { background: linear-gradient(135deg, var(--danger), #d94f6f); box-shadow: 0 2px 8px rgba(255,107,138,0.2); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  #saveStatus { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+  #saveStatus.dirty { color: var(--warning); }
+
+  /* ---------- 主体 ---------- */
+  .app-body { flex: 1; display: flex; min-height: 0; }
+
+  .tk-side {
+    width: 250px; flex-shrink: 0; border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0; background: var(--bg-secondary);
+  }
+  .side-title { padding: 10px 12px 6px; color: var(--text-muted); font-size: 11px; letter-spacing: 1px; }
+  #tkList { flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+  .tk-tab {
+    display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: var(--radius-sm);
+    cursor: pointer; transition: var(--transition); border: 1px solid transparent; background: rgba(255,255,255,0.02);
+  }
+  .tk-tab:hover { background: rgba(255,255,255,0.05); }
+  .tk-tab.active { background: var(--accent-glow); border-color: rgba(99,140,255,0.45); }
+  .tk-tab .s-ico { font-size: 17px; width: 22px; text-align: center; }
+  .tk-tab .s-name { flex: 1; font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .tk-tab .s-tag { font-size: 9px; padding: 1px 6px; border-radius: 8px; background: rgba(255,255,255,0.08); color: var(--text-muted); }
+  .tk-tab .s-tag.main { background: rgba(255,209,102,0.16); color: var(--warning); }
+  .tk-tab .s-tag.side { background: rgba(99,140,255,0.16); color: var(--accent-hover); }
+  .tk-tab .s-tag.daily { background: rgba(78,205,196,0.16); color: var(--success); }
+  .tk-empty-side { color: var(--text-muted); text-align: center; padding: 26px 8px; font-size: 11px; line-height: 1.8; }
+  .btn-add-task {
+    display: flex; align-items: center; justify-content: center; gap: 4px;
+    padding: 8px; margin: 6px; border: 1px dashed var(--border); border-radius: var(--radius-sm);
+    cursor: pointer; color: var(--text-muted); font-size: 11px; transition: var(--transition); flex-shrink: 0;
+  }
+  .btn-add-task:hover { border-color: var(--border-hover); color: var(--text-primary); background: rgba(255,255,255,0.03); }
+
+  .tk-main { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+  .tk-placeholder { flex: 1; display: flex; align-items: center; justify-content: center; color: var(--text-muted); font-size: 13px; flex-direction: column; gap: 10px; }
+  .tk-placeholder .big { font-size: 40px; opacity: .4; }
+  .tk-editor { flex: 1; overflow-y: auto; padding: 18px 22px; display: none; flex-direction: column; gap: 16px; }
+  .tk-editor.show { display: flex; }
+
+  .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 14px 18px; }
+  .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .field.full { grid-column: 1 / -1; }
+  .field label { color: var(--text-secondary); font-size: 11px; }
+  .field label .req { color: var(--danger); margin-left: 3px; }
+  .field input, .field select, .field textarea {
+    width: 100%; background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); color: var(--text-primary); font-size: 12px;
+    padding: 8px 10px; outline: none; transition: var(--transition);
+  }
+  .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--border-hover); box-shadow: 0 0 0 2px var(--accent-glow); }
+  .field textarea { resize: vertical; min-height: 58px; line-height: 1.6; }
+  .field .tip { color: var(--text-muted); font-size: 10px; }
+
+  .icon-picker { display: flex; flex-wrap: wrap; gap: 6px; }
+  .icon-opt {
+    width: 34px; height: 34px; border-radius: var(--radius-sm); cursor: pointer;
+    border: 1px solid var(--border); background: var(--bg-card); font-size: 18px;
+    display: flex; align-items: center; justify-content: center; transition: var(--transition);
+  }
+  .icon-opt:hover { border-color: var(--border-hover); }
+  .icon-opt.sel { border-color: var(--accent); background: var(--accent-glow); box-shadow: 0 0 0 2px var(--accent-glow); }
+
+  .preview-card {
+    display: flex; gap: 14px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius);
+    background: linear-gradient(135deg, rgba(46,46,80,0.5), rgba(30,30,54,0.5));
+  }
+  .preview-card .pc-ico { width: 52px; height: 52px; flex-shrink: 0; border-radius: var(--radius-sm); background: rgba(0,0,0,0.3); border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 28px; }
+  .preview-card .pc-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
+  .preview-card .pc-name { font-size: 14px; font-weight: 700; display: flex; align-items: center; gap: 8px; }
+  .preview-card .pc-badge { font-size: 10px; font-weight: 400; padding: 1px 7px; border-radius: 8px; }
+  .preview-card .pc-badge.main { background: rgba(255,209,102,0.16); color: var(--warning); }
+  .preview-card .pc-badge.side { background: rgba(99,140,255,0.16); color: var(--accent-hover); }
+  .preview-card .pc-badge.daily { background: rgba(78,205,196,0.16); color: var(--success); }
+  .preview-card .pc-badge.repeat { background: rgba(255,255,255,0.1); color: var(--text-muted); }
+  .preview-card .pc-desc { color: var(--text-secondary); font-size: 11px; line-height: 1.6; }
+  .preview-card .pc-cond { color: var(--text-primary); font-size: 11px; }
+  .preview-card .pc-cond b { color: var(--warning); }
+  .preview-card .pc-reward { display: flex; flex-wrap: wrap; gap: 6px 14px; color: var(--text-secondary); font-size: 11px; }
+  .preview-card .pc-reward b { color: var(--text-primary); font-family: 'Consolas',monospace; }
+
+  .sec-title { color: var(--text-muted); font-size: 11px; letter-spacing: 1px; border-bottom: 1px solid var(--border); padding-bottom: 6px; }
+
+  .tk-foot { flex-shrink: 0; display: flex; align-items: center; gap: 10px; padding: 12px 22px; border-top: 1px solid var(--border); background: var(--bg-secondary); }
+  .tk-foot .spacer { flex: 1; }
+  .tk-foot .hint { color: var(--text-muted); font-size: 11px; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>任务</h1>
+  <span class="subtitle">任务链编辑：条件、奖励、对话</span>
+  <div class="spacer"></div>
+  <span id="saveStatus"></span>
+  <button class="btn ghost" id="backBtn" title="返回 IDE">← 返回 IDE</button>
+</header>
+
+<div class="app-body">
+  <div class="tk-side">
+    <div class="side-title">任务列表</div>
+    <div id="tkList"></div>
+    <div class="btn-add-task" id="btnAddTask">＋ 新建任务</div>
+  </div>
+
+  <div class="tk-main">
+    <div class="tk-placeholder" id="placeholder">
+      <div class="big">📜</div>
+      <div>选择左侧任务进行编辑，或点击「＋ 新建任务」</div>
+    </div>
+
+    <div class="tk-editor" id="editor">
+      <div class="sec-title">玩家视角预览</div>
+      <div class="preview-card" id="previewCard"></div>
+
+      <div class="sec-title">基本信息</div>
+      <div class="field-grid">
+        <div class="field">
+          <label>任务名称<span class="req">*</span></label>
+          <input type="text" id="fName" placeholder="例如：初出茅庐" spellcheck="false">
+        </div>
+        <div class="field">
+          <label>任务类型</label>
+          <select id="fType">
+            <option value="main">主线任务</option>
+            <option value="side">支线任务</option>
+            <option value="daily">日常任务</option>
+            <option value="repeat">循环任务</option>
+          </select>
+        </div>
+        <div class="field full">
+          <label>任务图标</label>
+          <div class="icon-picker" id="iconPicker"></div>
+        </div>
+        <div class="field full">
+          <label>任务描述</label>
+          <textarea id="fDesc" placeholder="给玩家看的任务背景与目标说明…"></textarea>
+        </div>
+      </div>
+
+      <div class="sec-title">完成条件</div>
+      <div class="field-grid">
+        <div class="field full">
+          <label>条件描述</label>
+          <input type="text" id="fCondition" placeholder="例如：击败 史莱姆 ×10 / 收集 草药 ×5" spellcheck="false">
+        </div>
+        <div class="field">
+          <label>前置任务</label>
+          <select id="fPreTask"><option value="">（无）</option></select>
+          <span class="tip">需先完成的前置任务，用于串联任务链。</span>
+        </div>
+        <div class="field">
+          <label>完成后跳转场景</label>
+          <select id="fGotoScene"><option value="">（不跳转）</option></select>
+        </div>
+      </div>
+
+      <div class="sec-title">奖励</div>
+      <div class="field-grid">
+        <div class="field"><label>经验</label><input type="number" id="fRewardExp" min="0" step="1"></div>
+        <div class="field"><label>金币</label><input type="number" id="fRewardGold" min="0" step="1"></div>
+        <div class="field full"><label>物品奖励</label><input type="text" id="fRewardItems" placeholder="例如：新手武器箱 ×1，体力药水 ×3" spellcheck="false"></div>
+      </div>
+
+      <div class="sec-title">对话</div>
+      <div class="field-grid">
+        <div class="field full"><label>接取对话</label><textarea id="fDialogueAccept" placeholder="NPC 交给任务时说的话…"></textarea></div>
+        <div class="field full"><label>完成对话</label><textarea id="fDialogueComplete" placeholder="交付任务时 NPC 说的话…"></textarea></div>
+      </div>
+    </div>
+
+    <div class="tk-foot" id="foot" style="display:none">
+      <button class="btn danger" id="btnDelete">删除任务</button>
+      <div class="spacer"></div>
+      <span class="hint">改动自动保存 · Ctrl+S 立即写回工程</span>
+      <button class="btn" id="btnSave">保存全部</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'idle-game-ide-project-v1';
+  const $ = id => document.getElementById(id);
+  const ICONS = ['📜','⭐','⚔️','💰','🎯','🔥','🗝️','🌿','👑','🧪','📦','🐉','✨'];
+  const TYPE_LABEL = { main: '主线', side: '支线', daily: '日常', repeat: '循环' };
+
+  let project = null;
+  let curId = null;
+  const tasks = () => (project.tasks = project.tasks || []);
+  const cur = () => tasks().find(t => t.id === curId) || null;
+
+  function loadProject() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) { const p = JSON.parse(raw); if (p && p.scenes && p.scenes.length) { project = p; return true; } }
+    } catch (e) { console.warn('读取工程失败', e); }
+    return false;
+  }
+  function persist() { localStorage.setItem(STORAGE_KEY, JSON.stringify(project)); const el = $('saveStatus'); el.textContent = '已保存 · 改动自动写回工程'; el.classList.remove('dirty'); }
+  function markDirty() { const el = $('saveStatus'); el.textContent = '● 有未保存的改动'; el.classList.add('dirty'); }
+  let saveTimer = null;
+  function autoSave() { markDirty(); clearTimeout(saveTimer); saveTimer = setTimeout(persist, 500); }
+  function toast(msg) { const el = $('saveStatus'); el.textContent = msg; el.classList.remove('dirty'); }
+
+  function uid() { return 'tk_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function escapeHTML(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
+  function num(v) { const n = parseFloat(v); return isNaN(n) ? 0 : n; }
+
+  function newTask() {
+    return { id: uid(), name: '新任务', type: 'side', icon: '📜', desc: '', condition: '', preTask: '', gotoScene: '', rewardExp: 100, rewardGold: 0, rewardItems: '', dialogueAccept: '', dialogueComplete: '' };
+  }
+
+  function renderList() {
+    const box = $('tkList'); const list = tasks();
+    if (!list.length) { box.innerHTML = '<div class="tk-empty-side">还没有任务<br>点击「＋ 新建任务」创建</div>'; return; }
+    box.innerHTML = list.map(t =>
+      '<div class="tk-tab' + (t.id === curId ? ' active' : '') + '" data-tid="' + t.id + '">' +
+        '<span class="s-ico">' + escapeHTML(t.icon || '📜') + '</span>' +
+        '<span class="s-name">' + escapeHTML(t.name || '未命名') + '</span>' +
+        '<span class="s-tag ' + (t.type || 'side') + '">' + (TYPE_LABEL[t.type] || '支线') + '</span>' +
+      '</div>'
+    ).join('');
+  }
+
+  function renderSelects() {
+    const s = cur();
+    // 前置任务下拉（排除自己）
+    $('fPreTask').innerHTML = '<option value="">（无）</option>' + tasks().filter(t => t.id !== (s && s.id))
+      .map(t => '<option value="' + t.id + '"' + (s && s.preTask === t.id ? ' selected' : '') + '>' + escapeHTML(t.name || '未命名') + '</option>').join('');
+    // 场景下拉
+    const scenes = (project.scenes || []);
+    $('fGotoScene').innerHTML = '<option value="">（不跳转）</option>' + scenes
+      .map(sc => '<option value="' + escapeHTML(sc.name) + '"' + (s && s.gotoScene === sc.name ? ' selected' : '') + '>' + escapeHTML(sc.name) + '</option>').join('');
+  }
+
+  function renderIcons() {
+    const s = cur(); if (!s) return;
+    $('iconPicker').innerHTML = ICONS.map(ic => '<div class="icon-opt' + (ic === s.icon ? ' sel' : '') + '" data-ic="' + ic + '">' + ic + '</div>').join('');
+  }
+
+  function fillForm() {
+    const s = cur();
+    if (!s) { $('editor').classList.remove('show'); $('foot').style.display = 'none'; $('placeholder').style.display = 'flex'; return; }
+    $('placeholder').style.display = 'none'; $('editor').classList.add('show'); $('foot').style.display = 'flex';
+    $('fName').value = s.name || ''; $('fType').value = s.type || 'side';
+    $('fDesc').value = s.desc || ''; $('fCondition').value = s.condition || '';
+    $('fRewardExp').value = s.rewardExp != null ? s.rewardExp : ''; $('fRewardGold').value = s.rewardGold != null ? s.rewardGold : '';
+    $('fRewardItems').value = s.rewardItems || '';
+    $('fDialogueAccept').value = s.dialogueAccept || ''; $('fDialogueComplete').value = s.dialogueComplete || '';
+    renderSelects(); renderIcons(); renderPreview();
+  }
+
+  function renderPreview() {
+    const s = cur(); if (!s) return;
+    const rewards = [];
+    if (num(s.rewardExp) > 0) rewards.push('经验 <b>' + num(s.rewardExp) + '</b>');
+    if (num(s.rewardGold) > 0) rewards.push('金币 <b>' + num(s.rewardGold) + '</b>');
+    if (s.rewardItems) rewards.push(escapeHTML(s.rewardItems));
+    $('previewCard').innerHTML =
+      '<div class="pc-ico">' + escapeHTML(s.icon || '📜') + '</div>' +
+      '<div class="pc-body">' +
+        '<div class="pc-name">' + escapeHTML(s.name || '未命名') + '<span class="pc-badge ' + (s.type || 'side') + '">' + (TYPE_LABEL[s.type] || '支线') + '</span></div>' +
+        (s.desc ? '<div class="pc-desc">' + escapeHTML(s.desc) + '</div>' : '') +
+        (s.condition ? '<div class="pc-cond">🎯 ' + escapeHTML(s.condition) + '</div>' : '') +
+        (rewards.length ? '<div class="pc-reward">🎁 ' + rewards.map(x => '<span>' + x + '</span>').join(' ') + '</div>' : '') +
+      '</div>';
+  }
+
+  function bindField(inputId, key, cast) {
+    $(inputId).addEventListener('input', () => {
+      const s = cur(); if (!s) return;
+      s[key] = cast ? cast($(inputId).value) : $(inputId).value;
+      renderList(); renderPreview(); autoSave();
+    });
+  }
+
+  $('tkList').addEventListener('click', e => {
+    const tab = e.target.closest('.tk-tab'); if (!tab) return;
+    curId = tab.dataset.tid; renderList(); fillForm();
+  });
+  $('btnAddTask').addEventListener('click', () => {
+    const t = newTask(); tasks().push(t); curId = t.id; renderList(); fillForm(); persist();
+    $('fName').focus(); $('fName').select();
+  });
+  $('iconPicker').addEventListener('click', e => {
+    const opt = e.target.closest('.icon-opt'); if (!opt) return;
+    const s = cur(); if (!s) return; s.icon = opt.dataset.ic; renderIcons(); renderList(); renderPreview(); autoSave();
+  });
+
+  bindField('fName', 'name');
+  bindField('fType', 'type');
+  bindField('fDesc', 'desc');
+  bindField('fCondition', 'condition');
+  bindField('fRewardExp', 'rewardExp', num);
+  bindField('fRewardGold', 'rewardGold', num);
+  bindField('fRewardItems', 'rewardItems');
+  bindField('fDialogueAccept', 'dialogueAccept');
+  bindField('fDialogueComplete', 'dialogueComplete');
+  $('fPreTask').addEventListener('change', () => { const s = cur(); if (!s) return; s.preTask = $('fPreTask').value; autoSave(); });
+  $('fGotoScene').addEventListener('change', () => { const s = cur(); if (!s) return; s.gotoScene = $('fGotoScene').value; autoSave(); });
+
+  $('btnDelete').addEventListener('click', () => {
+    const s = cur(); if (!s) return;
+    if (!confirm('确定删除任务「' + (s.name || '未命名') + '」？')) return;
+    project.tasks = tasks().filter(x => x.id !== s.id);
+    tasks().forEach(t => { if (t.preTask === s.id) t.preTask = ''; }); // 解除引用
+    curId = null; renderList(); fillForm(); persist(); toast('已删除任务');
+  });
+  $('btnSave').addEventListener('click', () => { clearTimeout(saveTimer); persist(); toast('已保存 ' + tasks().length + ' 个任务'); });
+  document.addEventListener('keydown', e => { if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); clearTimeout(saveTimer); persist(); toast('已保存全部任务'); } });
+  $('backBtn').addEventListener('click', () => { window.parent.closeTool ? window.parent.closeTool() : (location.href = 'index.html'); });
+
+  if (!loadProject()) {
+    $('tkList').innerHTML = '<div class="tk-empty-side">未找到工程数据<br>请先在 IDE 中打开工程</div>';
+    $('saveStatus').textContent = '未连接工程';
+    $('btnAddTask').style.pointerEvents = 'none'; $('btnAddTask').style.opacity = '0.4';
+  } else { renderList(); fillForm(); $('saveStatus').textContent = '已就绪 · 改动自动写回工程'; }
+})();
+</script>
+</body>
+</html>

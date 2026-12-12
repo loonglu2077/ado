@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>行为脚本管理</title>
+<style>
+  :root {
+    --bg-primary: #0f0f1a; --bg-secondary: #1a1a2e; --bg-card: #1e1e36;
+    --border: rgba(255,255,255,0.06); --border-hover: rgba(99,140,255,0.4);
+    --accent: #638cff; --accent-glow: rgba(99,140,255,0.25); --accent-hover: #7da1ff;
+    --danger: #ff6b8a; --success: #4ecdc4; --warning: #ffd166;
+    --text-primary: #f0f0f5; --text-secondary: #a0a0b8; --text-muted: #6b6b82;
+    --radius: 10px; --radius-sm: 6px;
+    --shadow: 0 8px 32px rgba(0,0,0,0.35);
+    --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Roboto, sans-serif;
+    background: var(--bg-primary); color: var(--text-primary);
+    display: flex; flex-direction: column; overflow: hidden; font-size: 12px; user-select: none;
+  }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.15); }
+  button { font-family: inherit; }
+  input[type="file"] { display: none; }
+
+  /* ---------- Header ---------- */
+  header {
+    padding: 10px 20px; background: linear-gradient(180deg, rgba(30,30,54,0.98), rgba(26,26,46,0.95));
+    border-bottom: 1px solid var(--border); z-index: 10;
+    display: flex; align-items: center; gap: 14px; flex-shrink: 0;
+    box-shadow: 0 1px 20px rgba(0,0,0,0.2);
+  }
+  header h1 { font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 10px; white-space: nowrap; }
+  header h1::before {
+    content: ''; display: inline-block; width: 26px; height: 26px;
+    background: linear-gradient(135deg, var(--accent), #a78bfa);
+    border-radius: 7px; box-shadow: 0 2px 12px var(--accent-glow);
+  }
+  header .subtitle { color: var(--text-muted); font-size: 11px; white-space: nowrap; }
+  header .spacer { flex: 1; }
+  .btn {
+    background: linear-gradient(135deg, var(--accent), #5070e0); color: #fff; border: none;
+    padding: 6px 14px; border-radius: var(--radius-sm); cursor: pointer;
+    font-size: 12px; font-weight: 500; transition: var(--transition);
+    user-select: none; box-shadow: 0 2px 8px rgba(99,140,255,0.2); white-space: nowrap;
+  }
+  .btn:hover { filter: brightness(1.1); transform: translateY(-1px); }
+  .btn:active { transform: translateY(0); }
+  .btn.ghost { background: transparent; border: 1px solid var(--border); box-shadow: none; color: var(--text-secondary); }
+  .btn.ghost:hover { border-color: var(--border-hover); color: var(--text-primary); }
+  .btn.danger { background: linear-gradient(135deg, var(--danger), #d94f6f); box-shadow: 0 2px 8px rgba(255,107,138,0.2); }
+  .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+  #saveStatus { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+  #saveStatus.dirty { color: var(--warning); }
+
+  /* ---------- 主体 ---------- */
+  .app-body { flex: 1; display: flex; min-height: 0; }
+
+  /* 左侧脚本列表 */
+  .script-list {
+    width: 240px; flex-shrink: 0; border-right: 1px solid var(--border);
+    display: flex; flex-direction: column; min-height: 0; background: var(--bg-secondary);
+  }
+  .list-actions { display: flex; gap: 6px; padding: 10px; border-bottom: 1px solid var(--border); }
+  .list-actions .btn { flex: 1; padding: 5px 8px; font-size: 11px; }
+  #smList { flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 4px; }
+  .sm-item {
+    display: flex; align-items: center; gap: 6px; padding: 7px 9px;
+    border-radius: var(--radius-sm); cursor: pointer; transition: var(--transition);
+    border: 1px solid transparent; background: rgba(255,255,255,0.02);
+  }
+  .sm-item:hover { background: rgba(255,255,255,0.05); }
+  .sm-item.active { background: var(--accent-glow); border-color: rgba(99,140,255,0.45); }
+  .sm-item .sm-name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
+  .sm-item .sm-badge {
+    flex-shrink: 0; font-size: 10px; padding: 1px 6px; border-radius: 8px;
+    background: rgba(99,140,255,0.2); color: var(--accent-hover); border: 1px solid rgba(99,140,255,0.3);
+  }
+  .sm-empty { color: var(--text-muted); text-align: center; padding: 20px 6px; }
+
+  /* 右侧编辑器 */
+  .script-edit { flex: 1; display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 14px 18px; gap: 10px; }
+  .edit-top { display: flex; align-items: center; gap: 10px; flex-shrink: 0; }
+  .edit-top label { color: var(--text-secondary); flex-shrink: 0; }
+  #smName {
+    width: 280px; max-width: 40%; background: var(--bg-card); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); color: var(--text-primary); font-size: 12px; padding: 6px 10px;
+    outline: none; transition: var(--transition);
+  }
+  #smName:focus { border-color: var(--border-hover); box-shadow: 0 0 0 2px var(--accent-glow); }
+  #smName:disabled { opacity: 0.5; }
+  .edit-top .spacer { flex: 1; }
+  .edit-top .btn { padding: 5px 12px; font-size: 11px; }
+  #smCode {
+    flex: 1; min-height: 0; resize: none; user-select: text; outline: none;
+    background: #0d0d18; color: #d8dee9; font-family: 'Consolas', 'Courier New', monospace;
+    font-size: 13px; line-height: 1.6; padding: 14px 16px; border: 1px solid var(--border);
+    border-radius: var(--radius-sm); tab-size: 2; white-space: pre; transition: var(--transition);
+  }
+  #smCode:focus { border-color: var(--border-hover); box-shadow: 0 0 0 2px var(--accent-glow); }
+  #smCode:read-only { opacity: 0.75; }
+  .edit-hint {
+    flex-shrink: 0; color: var(--text-muted); font-size: 11px; line-height: 1.7;
+    padding: 8px 12px; border: 1px dashed var(--border); border-radius: var(--radius-sm);
+    background: rgba(255,255,255,0.02);
+  }
+  .edit-hint code {
+    background: rgba(99,140,255,0.15); color: var(--accent-hover); padding: 0 4px;
+    border-radius: 4px; font-family: 'Consolas', monospace; font-size: 10px;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>行为脚本管理</h1>
+  <span class="subtitle">绑定到动画组件后在预览中运行</span>
+  <div class="spacer"></div>
+  <span id="saveStatus"></span>
+  <button class="btn ghost" id="backBtn" title="返回 IDE">← 返回 IDE</button>
+</header>
+
+<div class="app-body">
+  <!-- 左侧脚本列表 -->
+  <div class="script-list">
+    <div class="list-actions">
+      <button class="btn" id="smNew">＋ 新建</button>
+      <button class="btn ghost" id="smImport">导入 js</button>
+    </div>
+    <div id="smList"></div>
+  </div>
+
+  <!-- 右侧编辑器 -->
+  <div class="script-edit">
+    <div class="edit-top">
+      <label>脚本名称</label>
+      <input type="text" id="smName" placeholder="选择左侧脚本或新建" spellcheck="false">
+      <div class="spacer"></div>
+      <button class="btn" id="smSave">保存修改</button>
+      <button class="btn ghost" id="smCopy">另存副本</button>
+      <button class="btn danger" id="smDel">删除</button>
+    </div>
+    <textarea id="smCode" spellcheck="false" placeholder="// 选择左侧脚本查看/编辑代码"></textarea>
+    <div class="edit-hint">
+      脚本入口为 <code>ctx</code>：<code>ctx.node</code> 节点数据 / <code>ctx.el</code> 节点DOM / <code>ctx.scene</code> 场景 /
+      <code>ctx.vars</code> 全局变量 / <code>ctx.setInterval</code> 定时器（自动回收）/ <code>ctx.toast</code> 提示 /
+      <code>ctx.getView(id)</code>、<code>ctx.PIXI</code> 预览渲染（仅 PIXI 预览）。内置脚本只读，可「另存副本」后修改。快捷键 Ctrl+S 保存。
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  const STORAGE_KEY = 'idle-game-ide-project-v1';
+  const $ = id => document.getElementById(id);
+
+  let project = null;
+  let curId = null;
+
+  const isBuiltin = s => String(s.id).startsWith('builtin_');
+  const scripts = () => project.scripts = project.scripts || [];
+  const cur = () => scripts().find(s => s.id === curId) || null;
+
+  /* ---------------- 工程读写 ---------------- */
+  function loadProject() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && p.scenes && p.scenes.length) { project = p; return true; }
+      }
+    } catch (e) { console.warn('读取工程失败', e); }
+    return false;
+  }
+
+  function saveAll() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
+    const el = $('saveStatus');
+    el.textContent = '已保存 · 改动自动保存到工程文件';
+    el.classList.remove('dirty');
+  }
+
+  function markDirty() {
+    const el = $('saveStatus');
+    el.textContent = '● 有未保存的改动';
+    el.classList.add('dirty');
+  }
+
+  /* ---------------- 内置脚本（启动时从运行目录 scripts/ 加载，以文件最新内容为准） ---------------- */
+  async function loadBuiltinScripts() {
+    const defs = [
+      ['builtin_patrol', '默认-巡逻往返', 'scripts/patrol.js'],
+      ['builtin_float',  '默认-上下浮动', 'scripts/float.js'],
+      ['builtin_rotate', '默认-旋转',     'scripts/rotate.js'],
+      ['builtin_blink',  '默认-闪烁',     'scripts/blink.js'],
+      ['builtin_pulse',  '默认-缩放脉冲', 'scripts/pulse.js'],
+      ['builtin_wander', '默认-随机游走', 'scripts/wander.js'],
+      ['builtin_gridpath', 'RPG-自动寻路', 'scripts/gridpath.js'],
+    ];
+    for (const [id, name, url] of defs) {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const code = await res.text();
+        const s = scripts().find(x => x.id === id);
+        if (s) { s.code = code; s.name = name; }
+        else scripts().push({ id, name, code });
+      } catch (e) { /* 离线或文件缺失时跳过 */ }
+    }
+  }
+
+  /* ---------------- 工具 ---------------- */
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+  function escapeHTML(s) {
+    return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+  function toast(msg) {
+    const el = $('saveStatus');
+    el.textContent = msg;
+    el.classList.remove('dirty');
+    setTimeout(() => { if (el.textContent === msg) { el.textContent = project ? '' : ''; } }, 2500);
+  }
+
+  /* ---------------- 列表 ---------------- */
+  function renderList() {
+    const root = $('smList');
+    root.innerHTML = '';
+    if (!scripts().length) {
+      root.innerHTML = '<div class="sm-empty">暂无脚本</div>';
+      return;
+    }
+    scripts().forEach(s => {
+      const it = document.createElement('div');
+      it.className = 'sm-item' + (s.id === curId ? ' active' : '');
+      it.innerHTML = '<span class="sm-name">' + escapeHTML(s.name) + '</span>' + (isBuiltin(s) ? '<span class="sm-badge">内置</span>' : '');
+      it.addEventListener('click', () => select(s.id));
+      root.appendChild(it);
+    });
+  }
+
+  function select(id) {
+    curId = id;
+    const s = cur();
+    $('smName').value = s ? s.name : '';
+    $('smName').disabled = !s || isBuiltin(s);
+    $('smCode').value = s ? s.code : '';
+    $('smCode').readOnly = !s || isBuiltin(s);
+    renderList();
+  }
+
+  function refreshPropsRefs() {
+    // 工程已在 IDE 侧刷新属性面板脚本下拉（下次打开生效），此处仅提示
+  }
+
+  /* ---------------- 操作 ---------------- */
+  $('smNew').addEventListener('click', () => {
+    const s = {
+      id: uid(),
+      name: '新脚本' + (scripts().filter(x => !isBuiltin(x)).length + 1) + '.js',
+      code: '/* 自定义行为脚本 */\nvar el = ctx.el;\nif (el) {\n  ctx.setInterval(function () {\n    // 每帧逻辑…\n  }, 30);\n}\n',
+    };
+    scripts().push(s);
+    markDirty(); saveAll();
+    select(s.id);
+    $('smCode').focus();
+  });
+
+  $('smImport').addEventListener('click', () => {
+    const inp = document.createElement('input');
+    inp.type = 'file';
+    inp.accept = '.js,text/javascript,application/javascript';
+    inp.onchange = () => {
+      const f = inp.files[0];
+      if (!f) return;
+      const fr = new FileReader();
+      fr.onload = () => {
+        let s = scripts().find(x => x.name === f.name && !isBuiltin(x));
+        if (s) { s.code = fr.result; toast('已更新脚本：' + f.name); }
+        else { s = { id: uid(), name: f.name, code: fr.result }; scripts().push(s); toast('已导入脚本：' + f.name); }
+        markDirty(); saveAll();
+        select(s.id);
+      };
+      fr.readAsText(f);
+    };
+    inp.click();
+  });
+
+  $('smCopy').addEventListener('click', () => {
+    const s = cur();
+    if (!s) { toast('请先选择一个脚本'); return; }
+    const c = { id: uid(), name: s.name.replace(/\.js$/i, '') + '-副本.js', code: $('smCode').value };
+    scripts().push(c);
+    markDirty(); saveAll();
+    select(c.id);
+    toast('已另存副本：' + c.name);
+  });
+
+  $('smSave').addEventListener('click', saveCurrent);
+  $('smCode').addEventListener('keydown', e => {
+    if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveCurrent(); }
+  });
+
+  function saveCurrent() {
+    const s = cur();
+    if (!s) { toast('请先选择一个脚本'); return; }
+    if (isBuiltin(s)) { toast('内置脚本只读，请「另存副本」后修改'); return; }
+    const name = $('smName').value.trim();
+    if (!name) { toast('脚本名称不能为空'); return; }
+    s.name = name;
+    s.code = $('smCode').value;
+    markDirty(); saveAll();
+    renderList();
+    toast('已保存：' + name);
+  }
+
+  $('smDel').addEventListener('click', () => {
+    const s = cur();
+    if (!s) { toast('请先选择一个脚本'); return; }
+    if (isBuiltin(s)) { toast('内置脚本不可删除'); return; }
+    if (!confirm('确定删除脚本「' + s.name + '」？引用它的动画节点将解除绑定。')) return;
+    project.scripts = scripts().filter(x => x.id !== s.id);
+    // 解除所有节点引用
+    project.scenes.forEach(sc => (sc.nodes || []).forEach(n => {
+      if (n.props && n.props.script === s.id) n.props.script = '';
+    }));
+    markDirty(); saveAll();
+    curId = null;
+    select(scripts().length ? scripts()[0].id : null);
+    toast('脚本已删除');
+  });
+
+  $('backBtn').addEventListener('click', () => { window.parent.closeTool ? window.parent.closeTool() : (location.href = 'index.html'); });
+
+  /* ---------------- 启动 ---------------- */
+  (async () => {
+    if (!loadProject()) {
+      $('smList').innerHTML = '<div class="sm-empty">未找到工程数据，请先在 IDE 中打开工程</div>';
+      $('smCode').placeholder = '// 未找到工程数据…';
+      $('saveStatus').textContent = '未连接工程';
+      return;
+    }
+    await loadBuiltinScripts();
+    renderList();
+    if (scripts().length) select(scripts()[0].id);
+    $('saveStatus').textContent = '已就绪 · 改动自动保存到工程文件';
+  })();
+})();
+</script>
+</body>
+</html>

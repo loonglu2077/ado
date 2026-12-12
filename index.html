@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>放置游戏 IDE</title>
+<link rel="stylesheet" href="css/style.css?v=202607300092">
+</head>
+<body>
+<div id="app">
+
+  <!-- ============ 顶部工具栏（两行） ============ -->
+  <header id="topbar">
+    <div class="tb-row">
+      <div class="tb-group">
+        <span class="tb-cap">工程</span>
+        <div class="project-btn" id="projectBtn">
+          <span class="pi-icon">📁</span>
+          <span id="projectName">我的放置游戏</span>
+          <span class="caret">▾</span>
+        </div>
+      </div>
+
+      <div class="tb-sep"></div>
+
+      <div class="tb-group">
+        <span class="tb-cap">场景</span>
+        <select id="sceneSelect" class="tb-select"></select>
+        <button class="tb-btn" id="btnNewScene">＋ 新建</button>
+        <button class="tb-btn" id="btnRenameScene">改名</button>
+        <button class="tb-btn" id="btnSetStart">设为启动</button>
+        <button class="tb-btn danger" id="btnDelScene">删除</button>
+        <button class="tb-btn primary" id="btnPreview">▶ 调试</button>
+      </div>
+
+      <div class="tb-spacer"></div>
+
+      <div class="tb-group">
+        <button class="tb-btn success" id="btnPack">📦 打包</button>
+        <button class="tb-btn" id="btnBackup">🕘 备份</button>
+      </div>
+    </div>
+
+    <div class="tb-row">
+      <div class="tb-group">
+        <span class="tb-cap">视图</span>
+        <select id="viewportSelect" class="tb-select">
+          <option value="fit">视口：自适应窗口</option>
+          <option value="100">视口：100%</option>
+          <option value="design">视口：设计分辨率</option>
+        </select>
+      </div>
+
+      <div class="tb-sep"></div>
+
+      <div class="tb-group">
+        <span class="tb-cap">网格与对齐</span>
+        <label class="tb-check"><input type="checkbox" id="chkGrid"> 网格</label>
+        <input type="number" id="gridSizeInput" class="tb-num" min="4" max="200" step="1" value="20" title="网格间距（同时作为吸附步长）">
+        <label class="tb-check"><input type="checkbox" id="chkSnap"> 吸附</label>
+        <label class="tb-check"><input type="checkbox" id="chkGuides" checked> 对齐线</label>
+        <label class="tb-check"><input type="checkbox" id="chkScenePanel" checked> 界面预览</label>
+      </div>
+
+      <div class="tb-spacer"></div>
+    </div>
+  </header>
+
+  <!-- ============ 主体区域 ============ -->
+  <div id="main">
+
+    <!-- 左侧图标栏 -->
+    <nav id="railbar">
+      <button class="rail-item" data-tool="agent"><span class="rail-ico">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3l1.7 4.1L17.8 8.8l-4.1 1.7L12 14.6l-1.7-4.1L6.2 8.8l4.1-1.7L12 3z"/>
+          <path d="M12 14.6v2.6"/><path d="M12 17.2l-4.2 3.6"/><path d="M12 17.2l4.2 3.6"/>
+        </svg></span><span>智能体</span></button>
+      <button class="rail-item" data-tool="db"><span class="rail-ico">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <ellipse cx="12" cy="5" rx="7" ry="2.5"/>
+          <path d="M5 5v14c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5V5"/>
+          <path d="M5 9.7c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>
+          <path d="M5 14.3c0 1.4 3.1 2.5 7 2.5s7-1.1 7-2.5"/>
+        </svg></span><span>数据库</span></button>
+      <button class="rail-item" data-tool="vars"><span class="rail-ico">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3.5" y="5" width="17" height="14" rx="2"/>
+          <rect x="7" y="8.5" width="5.5" height="4"/>
+          <path d="M15.5 8.5h1.5M15.5 12.5h1.5M7 15.5h10"/>
+        </svg></span><span>变量</span></button>
+      <button class="rail-item" data-tool="anim"><span class="rail-ico">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="3.5" y="4.5" width="17" height="15" rx="2"/>
+          <path d="M8 4.5v15M16 4.5v15"/>
+          <path d="M3.5 9h4.5M3.5 15h4.5M16 9h4.5M16 15h4.5"/>
+        </svg></span><span>动画</span></button>
+      <button class="rail-item" data-tool="skill"><span class="rail-ico">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 20c.5-3 1.9-5.4 4.4-6.9L19 3l2 2L10.6 15.6C9 18.1 7 19.5 4 20z"/>
+          <path d="M8.4 13.1l2.5 2.5"/>
+        </svg></span><span>技能</span></button>
+      <button class="rail-item" data-tool="battle"><span class="rail-ico">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 4l12.5 12.5M4 4h3l10 10"/>
+          <path d="M20 4L7.5 16.5M20 4h-3L7 14"/>
+          <path d="M14 18l4-4M6 14l4 4"/>
+          <path d="M16.5 16.5l3.5 3.5M7.5 16.5L4 20"/>
+        </svg></span><span>战斗</span></button>
+      <button class="rail-item" data-tool="task"><span class="rail-ico">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="5" y="3.5" width="14" height="17" rx="2"/>
+          <path d="M9 8.5h6M9 12h6M9 15.5h4"/>
+        </svg></span><span>任务</span></button>
+      <button class="rail-item" data-tool="code"><span class="rail-ico">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8.5 8l-4 4 4 4"/>
+          <path d="M15.5 8l4 4-4 4"/>
+          <path d="M13.2 5.5l-2.4 13"/>
+        </svg></span><span>代码</span></button>
+      <button class="rail-item" data-tool="map"><span class="rail-ico">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3l8.5 4.75L12 12.5 3.5 7.75 12 3z"/>
+          <path d="M3.5 12.25L12 17l8.5-4.75"/>
+          <path d="M3.5 16.5L12 21.25l8.5-4.75"/>
+        </svg></span><span>地图</span></button>
+      <button class="rail-item" data-tool="frames"><span class="rail-ico">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M8 8V5.5a2 2 0 012-2h8.5a2 2 0 012 2V14a2 2 0 01-2 2H16"/>
+          <rect x="3.5" y="8" width="12.5" height="12.5" rx="2"/>
+          <circle cx="9.75" cy="14.25" r="2.6"/>
+        </svg></span><span>动画帧</span></button>
+      <button class="rail-item" data-tool="aigen"><span class="rail-ico">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M10 4.5l1.5 4L15.5 10l-4 1.5L10 15.5l-1.5-4L4.5 10l4-1.5L10 4.5z"/>
+          <path d="M18 13.5l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9.9-2.1z"/>
+          <path d="M18 3.5v4M16 5.5h4"/>
+        </svg></span><span>AI生图</span></button>
+      <button class="rail-item" data-tool="phone"><span class="rail-ico">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+          <rect x="7" y="2.5" width="10" height="19" rx="2.5"/>
+          <path d="M10.5 18.5h3"/>
+        </svg></span><span>手机</span></button>
+    </nav>
+
+    <!-- 左侧面板：组件/资源/预制体 + 层级 -->
+    <aside id="leftPanel">
+      <div class="lp-tabs">
+        <button class="lp-tab active" data-tab="components">组件</button>
+        <button class="lp-tab" data-tab="assets">资源</button>
+        <button class="lp-tab" data-tab="prefabs">预制体</button>
+        <button class="lp-gear" title="面板设置">⚙</button>
+      </div>
+
+      <div class="lp-body">
+        <div class="lp-page active" id="page-components"></div>
+        <div class="lp-page" id="page-assets">
+          <div class="assets-toolbar">
+            <button class="mini-btn" id="btnUploadAsset">＋ 导入资源</button>
+            <input type="file" id="assetFileInput" accept="image/*" multiple hidden>
+          </div>
+          <div id="assetGrid" class="asset-grid"></div>
+        </div>
+        <div class="lp-page" id="page-prefabs">
+          <div class="assets-toolbar">
+            <button class="mini-btn" id="btnSavePrefab">＋ 选中节点存为预制体</button>
+          </div>
+          <div id="prefabList" class="prefab-list"></div>
+        </div>
+      </div>
+
+      <div class="lp-hierarchy">
+        <div class="hier-title">层级（上=底层 下=顶层）</div>
+        <div id="hierList" class="hier-list"></div>
+      </div>
+    </aside>
+
+    <!-- 中间画布区 -->
+    <section id="canvasArea">
+      <div id="canvasViewport">
+        <div id="stageWrap">
+          <div id="stage"></div>
+          <canvas id="overlay"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- 界面预览（场景缩略图）面板 -->
+    <aside id="scenesPanel">
+      <div class="sp-head">
+        <span>界面预览</span>
+        <span class="sp-head-btns">
+          <button class="icon-btn" id="btnRefreshThumbs" title="刷新缩略图">⟳</button>
+          <button class="icon-btn" id="btnCloseScenesPanel" title="关闭">✕</button>
+        </span>
+      </div>
+      <div id="sceneThumbs" class="sp-grid"></div>
+    </aside>
+
+    <!-- 右侧属性面板（左缘可拖拽调宽 300~480px） -->
+    <div id="propResizer" title="拖动调整属性栏宽度"></div>
+    <aside id="propPanel">
+      <div class="pp-head">属性</div>
+      <div id="propBody" class="pp-body"></div>
+    </aside>
+
+    <!-- 智能体：AI 助手面板（右侧停靠，默认隐藏，由左侧 rail 智能体按钮开关） -->
+    <aside id="aiPanel" class="hidden">
+      <div class="ai-head">
+        <span class="ai-head-title">🤖 AI 助手</span>
+        <span class="ai-head-btns">
+          <button class="icon-btn" id="btnAiNew" title="新建会话">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+          </button>
+          <button class="icon-btn" id="btnAiHistory" title="对话历史">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+          </button>
+          <button class="icon-btn" id="btnAiClose" title="关闭">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </span>
+      </div>
+      <div id="aiHistPop" class="ai-hist-pop hidden">
+        <div class="ai-hist-head">对话历史</div>
+        <div class="ai-hist-list" id="aiHistList"></div>
+      </div>
+      <div id="aiMessages" class="ai-messages"></div>
+      <div class="ai-input-bar">
+        <textarea id="aiInput" rows="2" placeholder="描述你想要的界面或改动…  回车发送，Shift+Enter 换行"></textarea>
+        <div class="ai-input-toolbar">
+          <div id="aiModelPop" class="ai-model-pop hidden">
+            <div class="ai-pop-tabs">
+              <button class="ai-pop-tab" data-tab="preset">新模型</button>
+              <button class="ai-pop-tab active" data-tab="custom">自定义</button>
+            </div>
+            <div class="ai-pop-list" id="aiPopList"></div>
+            <div class="ai-pop-foot"><button class="ai-pop-add" id="btnAiAddModel">添加模型</button></div>
+          </div>
+          <span class="ai-mode-chip">∞ 智能体 ▾</span>
+          <button class="ai-model-chip" id="btnAiModel" title="选择 / 配置模型"><span id="aiModelName">未配置模型</span> ▾</button>
+          <span class="ai-toolbar-spacer"></span>
+          <button class="ai-send-btn" id="btnAiSend" title="发送（Enter）">↑</button>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- ============ 底部状态栏 ============ -->
+  <footer id="statusbar">
+    <div class="sb-left">
+      <span class="sb-ico">🎬</span>
+      <span id="sbScene">—</span>
+      <span class="sb-dot">·</span>
+      <span id="sbNodes">节点 0</span>
+      <span class="sb-dot">·</span>
+      <span id="sbSel">未选中</span>
+    </div>
+    <div class="sb-right">
+      <span id="sbCoord">—</span>
+      <span class="sb-dot">·</span>
+      <span id="sbZoom">100%</span>
+      <span class="sb-dot">·</span>
+      <span id="sbHint"></span>
+    </div>
+  </footer>
+
+  <!-- ============ 预览运行遮罩：手机竖版全屏，无标题栏 ============ -->
+  <div id="previewMask" class="mask hidden">
+    <div class="preview-frame">
+      <div id="previewStageWrap"><div id="previewStage"></div></div>
+    </div>
+    <button class="preview-fab" id="btnClosePreview" title="关闭预览（Esc）">✕</button>
+  </div>
+
+  <!-- ============ 通用弹窗 ============ -->
+  <div id="dialogMask" class="mask hidden">
+    <div class="dialog">
+      <div class="dialog-title">
+        <span id="dlgTitle">标题</span>
+        <button class="icon-btn" id="dlgClose" title="关闭">✕</button>
+      </div>
+      <div class="dialog-body" id="dlgBody"></div>
+      <div class="dialog-foot">
+        <button class="tb-btn" id="dlgCancel">取消</button>
+        <button class="tb-btn primary" id="dlgOk">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 右键菜单 -->
+  <div id="ctxMenu" class="ctx-menu hidden"></div>
+
+  <!-- 单入口工具工作区：所有独立工具在 index.html 内打开，保持工具脚本隔离 -->
+  <section id="toolWorkspace" class="hidden" aria-label="工具工作区">
+    <div class="tool-workspace-head">
+      <span id="toolWorkspaceTitle">工具</span>
+      <button class="icon-btn" id="btnCloseToolWorkspace" title="返回主编辑器">✕</button>
+    </div>
+    <iframe id="toolWorkspaceFrame" title="工具工作区" src="about:blank"></iframe>
+  </section>
+
+  <!-- Toast -->
+  <div id="toast" class="toast hidden"></div>
+</div>
+
+<script src="node_modules/pixi.js/dist/pixi.min.js"></script>
+<script src="js/data.js?v=202607300092"></script>
+<script src="js/widgets-data.js?v=202607300092"></script>
+<script src="js/pathfind.js?v=202607300092"></script>
+<script src="js/state.js?v=202607300092"></script>
+<script src="js/richtext-markup.js?v=202607300092"></script>
+<script src="js/render.js?v=202607300092"></script>
+<script src="js/render-kit.js?v=202607300092"></script>
+<script src="js/pixi-render.js?v=202607300092"></script>
+<script src="js/canvas.js?v=202607300092"></script>
+<script src="js/canvas-interactions.js?v=202607300092"></script>
+<script src="js/panels.js?v=202607300092"></script>
+<script src="js/panels-prefab.js?v=202607300092"></script>
+<script src="js/panels-hierarchy.js?v=202607300092"></script>
+<script src="js/panels-props.js?v=202607300092"></script>
+<script src="js/panels-thumbs.js?v=202607300092"></script>
+<script src="js/toolbar.js?v=202607300092"></script>
+<script src="js/backup.js?v=202607300092"></script>
+<script src="js/projects.js?v=202607300092"></script>
+<script src="js/preview.js?v=202607300092"></script>
+<script src="js/preview-interactions.js?v=202607300092"></script>
+<script src="js/preview-fx.js?v=202607300092"></script>
+<script src="js/statusbar.js?v=202607300092"></script>
+<script src="js/ai-agent.js?v=202607300092"></script>
+<script>
+// 工具页面使用 iframe 隔离 DOM 和全局变量，但入口统一保持在 index.html
+function openTool(url, title) {
+  const workspace = document.getElementById('toolWorkspace');
+  const frame = document.getElementById('toolWorkspaceFrame');
+  document.getElementById('toolWorkspaceTitle').textContent = title || '工具';
+  workspace.classList.remove('hidden');
+  frame.src = url;
+}
+function closeTool() {
+  const frame = document.getElementById('toolWorkspaceFrame');
+  frame.src = 'about:blank';
+  document.getElementById('toolWorkspace').classList.add('hidden');
+}
+window.addEventListener('DOMContentLoaded', () => {
+  document.getElementById('btnCloseToolWorkspace').addEventListener('click', closeTool);
+});
+</script>
+<script src="js/main.js?v=202607300092"></script>
+</body>
+</html>
