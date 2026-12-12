@@ -140,11 +140,21 @@ input, select { font-family: inherit; color: var(--text); }
 /* ================= 主体布局 ================= */
 #main { flex: 1 1 auto; display: flex; min-height: 0; }
 
-/* 单入口工具工作区 */
-#toolWorkspace { position: fixed; top: 0; right: 0; bottom: 0; left: 62px; z-index: 200; display: flex; flex-direction: column; background: var(--bg); }
+/* 单入口工具工作区：铺满主界面内容区（顶栏之下、图标栏右侧、状态栏之上） */
+#toolWorkspace {
+  position: fixed;
+  top: var(--tool-top, 0px);
+  left: var(--tool-left, 62px);
+  right: 0;
+  bottom: var(--tool-bottom, 0px);
+  z-index: 200;
+  display: flex; flex-direction: column;
+  background: var(--bg);
+}
 #toolWorkspace.hidden { display: none; }
-.tool-workspace-head { height: 42px; flex: 0 0 42px; display: flex; align-items: center; justify-content: space-between; padding: 0 12px 0 18px; background: var(--bg-panel); border-bottom: 1px solid var(--border); color: var(--text); font-size: 13px; font-weight: 600; }
-#toolWorkspaceFrame { width: 100%; height: 100%; flex: 1 1 auto; border: 0; background: #0f0f1a; }
+/* 工具页自带标题栏（含「← 返回 IDE」与保存状态），上层不再重复渲染一条，避免双标题栏 */
+.tool-workspace-head { display: none; }
+#toolWorkspaceFrame { display: block; width: 100%; height: 100%; flex: 1 1 auto; border: 0; background: #0f0f1a; }
 
 /* ================= 底部状态栏 ================= */
 #statusbar {
@@ -530,7 +540,7 @@ input, select { font-family: inherit; color: var(--text); }
 .mask {
   position: fixed; inset: 0;
   background: rgba(3, 5, 10, .72);
-  z-index: 100;
+  z-index: 400; /* 必须高于工具工作区(200)，否则工具页打开时弹窗会被盖住 */
   display: flex; align-items: center; justify-content: center;
 }
 .dialog {
@@ -636,7 +646,7 @@ input, select { font-family: inherit; color: var(--text); }
   color: var(--text);
   padding: 9px 18px;
   border-radius: 6px;
-  z-index: 300;
+  z-index: 500; /* 提示条始终最上层 */
   box-shadow: 0 8px 24px rgba(0,0,0,.5);
   animation: toastIn .18s ease-out;
 }

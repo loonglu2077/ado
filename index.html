@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>放置游戏 IDE</title>
-<link rel="stylesheet" href="css/style.css?v=202607300092">
+<link rel="stylesheet" href="css/style.css?v=202612121300">
 </head>
 <body>
 <div id="app">
@@ -9443,11 +9443,26 @@ window.__TOOL_PAGES__ = (function () {
 <script>
 // 工具页面使用 iframe 隔离 DOM 和全局变量，入口统一保持在 index.html
 // 工具页 HTML 已内嵌在本文件中（见上方 __TOOL_PAGES__ 数据块），不再请求单独的 html 文件
+
+// 工具工作区贴合主界面框架：顶栏之下、左侧图标栏右侧、状态栏之上，
+// 尺寸取自实际布局（顶栏行数/图标栏宽度/状态栏高度变化时自动跟随），避免遮挡主界面
+function syncToolWorkspaceBounds() {
+  const root = document.documentElement;
+  const topbar = document.getElementById('topbar');
+  const railbar = document.getElementById('railbar');
+  const statusbar = document.getElementById('statusbar');
+  const px = (v) => Math.round(v) + 'px';
+  root.style.setProperty('--tool-top', px(topbar ? topbar.getBoundingClientRect().height : 0));
+  root.style.setProperty('--tool-left', px(railbar ? railbar.getBoundingClientRect().width : 62));
+  root.style.setProperty('--tool-bottom', px(statusbar ? statusbar.getBoundingClientRect().height : 0));
+}
+
 function openTool(url, title) {
   const workspace = document.getElementById('toolWorkspace');
   const frame = document.getElementById('toolWorkspaceFrame');
   const page = (window.__TOOL_PAGES__ || {})[url];
   document.getElementById('toolWorkspaceTitle').textContent = title || '工具';
+  syncToolWorkspaceBounds();
   workspace.classList.remove('hidden');
   if (page) {
     frame.removeAttribute('src');
@@ -9465,6 +9480,19 @@ function closeTool() {
 }
 window.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btnCloseToolWorkspace').addEventListener('click', closeTool);
+  // 主界面框架尺寸变化时重新贴合（窗口缩放、顶栏换行、状态栏显隐等）
+  const resync = () => {
+    const ws = document.getElementById('toolWorkspace');
+    if (ws && !ws.classList.contains('hidden')) syncToolWorkspaceBounds();
+  };
+  window.addEventListener('resize', resync);
+  if (window.ResizeObserver) {
+    const ro = new ResizeObserver(resync);
+    ['topbar', 'railbar', 'statusbar'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) ro.observe(el);
+    });
+  }
 });
 </script>
 <script src="js/main.js?v=202607300092"></script>
