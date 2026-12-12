@@ -15,7 +15,6 @@ __pycache__/
 *.py[cod]
 .shell-profile/
 .shell.lock
-.shell.pid
 build/
 dist/
 *.spec

@@ -1,10 +1,10 @@
 {
   "id": "pjt_mxknof9r0mi6",
-  "name": "我的放置游戏",
+  "name": "小剑士",
   "createdAt": 1797094521423,
-  "updatedAt": 1797094521423,
+  "updatedAt": 1797097746883,
   "data": {
-    "name": "我的放置游戏",
+    "name": "小剑士",
     "designW": 390,
     "designH": 867,
     "fitMode": "expand",
@@ -1609,6 +1609,14 @@
       }
     ],
     "currentSceneId": "s6",
-    "id": "pjt_mxknof9r0mi6"
+    "id": "pjt_mxknof9r0mi6",
+    "build": {
+      "format": "zip",
+      "name": "我的放置游戏",
+      "pkg": "com.demo.idlegame",
+      "ver": "1.0.0",
+      "startSceneId": "s1",
+      "icon": ""
+    }
   }
 }

@@ -27,7 +27,7 @@ shell.py —— 123IDE 的 Python 固定壳子（桌面窗口 + 内置 HTTP 服�
 
 打包成 exe：
     pip install pyinstaller
-    python build_exe.py            # 推荐；单文件产物 dist/123IDE.exe
+    python build_exe.py            # 推荐；目录版产物 dist/123IDE/
 """
 
 from __future__ import annotations
@@ -41,6 +41,7 @@ import socket
 import sys
 import threading
 import time
+import zlib
 from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -102,11 +103,13 @@ def _profile_dir() -> Path:
 
 
 ROOT = _resource_dir()            # 只读资源根（index.html / css / js / vendor / scripts）
-DATA_ROOT = _data_dir()           # 可写数据根（projects/ / .shell.lock）
+DATA_ROOT = _data_dir()           # 可写数据根（projects/）
 PROJECTS_DIR = DATA_ROOT / "projects"
 PROFILE_DIR = _profile_dir()      # 浏览器用户数据（放 LOCALAPPDATA，见 _profile_dir）
-LOCK_FILE = DATA_ROOT / ".shell.lock"   # 单实例锁：防止两个窗口抢同一个浏览器 profile
-PID_FILE = DATA_ROOT / ".shell.pid"     # 锁持有者的 pid（单独放，因为锁住的文件别处读不了）
+LOCK_FILE = DATA_ROOT / ".shell.lock"   # 仅非 Windows 的文件锁回退；Windows 用有名互斥体
+MUTEX_NAME = "Local\\123IDE-Shell-" + format(
+    zlib.crc32(str(DATA_ROOT).casefold().encode("utf-8")), "08x"
+)
 BUILTIN_SCRIPTS_DIR = ROOT / "scripts"
 DEFAULT_PORT = 8123
 MAX_BODY = 50 * 1024 * 1024          # 工程保存请求体上限 50MB
@@ -264,65 +267,56 @@ def port_in_use(port: int) -> bool:
 
 
 def acquire_single_instance_lock():
-    """拿单实例锁，成功返回已打开的文件句柄，失败返回 None。
+    """拿单实例锁，成功返回锁句柄，失败返回 None。
 
-    为什么必须有这把锁：浏览器窗口的用户数据目录同一时刻只允许一个实例持有，
+    为什么必须有这把锁：窗口的用户数据目录同一时刻只允许一个实例持有，
     第二个实例再打开会抢不到同一个 profile，两个窗口的数据会互相踩。
-    端口复用（is_our_server）只解决 HTTP 那一半，解决不了 profile 争抢，
-    所以这里用文件独占锁把「整个壳子」限定为单实例。
+
+    Windows 上用内核有名互斥体（named mutex）：对象随进程存活而存在，
+    进程退出（包括崩溃）由系统自动释放，不需要 pid 文件，也不会有残留文件
+    误判的问题。互斥体名字带数据目录哈希，保持「同一份数据只允许一个壳子」
+    的语义。非 Windows 退化为文件锁。
     """
+    if os.name == "nt":
+        try:
+            import ctypes
+            from ctypes import wintypes
+
+            kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+            kernel32.CreateMutexW.restype = wintypes.HANDLE
+            handle = kernel32.CreateMutexW(None, False, MUTEX_NAME)
+            if not handle:
+                return None
+            if ctypes.get_last_error() == 183:   # ERROR_ALREADY_EXISTS
+                kernel32.CloseHandle(handle)
+                return None
+            return _WinMutex(handle)
+        except OSError:
+            return None
     try:
         fh = open(LOCK_FILE, "a+b")
     except OSError:
         return None
     try:
-        if os.name == "nt":
-            import msvcrt
-            msvcrt.locking(fh.fileno(), msvcrt.LK_NBLCK, 1)
-        else:
-            import fcntl
-            fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        import fcntl
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError:
         fh.close()
         return None
-    # 把 pid 记到单独的文件里：锁住的那个字节别的进程读不了（Windows 字节范围锁），
-    # 所以 pid 不能写在 LOCK_FILE 里。
-    try:
-        PID_FILE.write_text(str(os.getpid()), encoding="ascii")
-    except OSError:
-        pass
     return fh
 
 
-def _lock_holder_pid():
-    """读锁持有者的 pid（拿不到返回 None）。"""
-    try:
-        raw = PID_FILE.read_text(encoding="ascii").strip()
-        return int(raw) if raw else None
-    except (OSError, ValueError):
-        return None
+class _WinMutex:
+    """有名互斥体句柄的包装；进程退出时系统会自动关闭，这里只负责手动释放。"""
 
+    def __init__(self, handle):
+        self._handle = handle
 
-def _pid_alive(pid: int) -> bool:
-    """判断锁持有者进程是否还活着（区分「已有一个实例」和「锁文件残留」）。"""
-    if not pid:
-        return False
-    try:
-        if os.name != "nt":
-            os.kill(pid, 0)
-            return True
-        import ctypes
-        SYNCHRONIZE = 0x00100000
-        WAIT_TIMEOUT = 0x102
-        h = ctypes.windll.kernel32.OpenProcess(SYNCHRONIZE, False, pid)
-        if not h:
-            return False
-        try:
-            return ctypes.windll.kernel32.WaitForSingleObject(h, 0) == WAIT_TIMEOUT
-        finally:
-            ctypes.windll.kernel32.CloseHandle(h)
-    except Exception:
-        return False
+    def close(self):
+        if self._handle:
+            import ctypes
+            ctypes.windll.kernel32.CloseHandle(self._handle)
+            self._handle = None
 
 
 def _notify_already_running() -> None:
@@ -751,19 +745,8 @@ def main(argv=None) -> int:
     wants_window = not (args.no_window or args.browser)
     lock = acquire_single_instance_lock() if wants_window else None
     if wants_window and lock is None:
-        # 锁被占：通常说明已经有另一个实例开着窗口
-        holder = _lock_holder_pid()
-        if _pid_alive(holder):
-            print("[shell] 已经有一个「123IDE」窗口在运行了。", file=sys.stderr)
-            _notify_already_running()
-            return 3
-        if port_in_use(port) and is_our_server(port):
-            print(f"[shell] 检测到残留的无窗口进程占着端口，改用浏览器打开：{url}")
-            import webbrowser
-            webbrowser.open(url)
-            return 0
-        print("[shell] 无法获取实例锁，且端口上没有可用的服务。", file=sys.stderr)
-        print("        请检查是否有残留进程占用，或删除 .shell.lock 后重试。", file=sys.stderr)
+        # 有名互斥体只在持有进程存活期间存在，拿不到就说明已有实例在跑
+        print("[shell] 已经有一个「123IDE」窗口在运行了。", file=sys.stderr)
         _notify_already_running()
         return 3
 
