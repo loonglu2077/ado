@@ -1,10 +1,10 @@
 {
-  "id": "pjt_mxjthwxh70qf",
+  "id": "pjt_mxknnm1kgqnq",
   "name": "我的放置游戏",
-  "createdAt": 1797043829288,
-  "updatedAt": 1797043829288,
+  "createdAt": 1797094483615,
+  "updatedAt": 1797094523306,
   "data": {
-    "id": "pjt_mxjthwxh70qf",
+    "id": "pjt_mxknnm1kgqnq",
     "name": "我的放置游戏",
     "designW": 390,
     "designH": 867,
@@ -22,6 +22,36 @@
         "id": "builtin_patrol",
         "name": "默认-巡逻往返",
         "code": "/* 默认行为脚本：巡逻往返\r\n * 左右往返移动，并朝移动方向翻转 */\r\nvar el = ctx.el;\r\nif (el) {\r\n  var x0 = ctx.node.x, dir = 1, range = 80, step = 2, offset = 0;\r\n  ctx.setInterval(function () {\r\n    offset += step * dir;\r\n    if (offset > range || offset < -range) dir = -dir;\r\n    el.style.left = (x0 + offset) + 'px';\r\n    el.style.transform = dir < 0 ? 'scaleX(-1)' : '';\r\n  }, 30);\r\n}\r\n"
+      },
+      {
+        "id": "builtin_float",
+        "name": "默认-上下浮动",
+        "code": "/* 默认行为脚本：上下浮动\r\n * 正弦曲线轻柔浮动，适合悬浮道具 / 宠物 / 提示图标 */\r\nvar el = ctx.el;\r\nif (el) {\r\n  var y0 = ctx.node.y, t = 0;\r\n  ctx.setInterval(function () {\r\n    t += 0.06;\r\n    el.style.top = (y0 + Math.sin(t) * 10) + 'px';\r\n  }, 30);\r\n}\r\n"
+      },
+      {
+        "id": "builtin_rotate",
+        "name": "默认-旋转",
+        "code": "/* 默认行为脚本：旋转\r\n * 匀速持续旋转，适合技能特效 / 光环 / 加载图标 */\r\nvar el = ctx.el;\r\nif (el) {\r\n  var a = 0;\r\n  ctx.setInterval(function () {\r\n    a = (a + 3) % 360;\r\n    el.style.transform = 'rotate(' + a + 'deg)';\r\n  }, 30);\r\n}\r\n"
+      },
+      {
+        "id": "builtin_blink",
+        "name": "默认-闪烁",
+        "code": "/* 默认行为脚本：闪烁\r\n * 透明度呼吸式闪烁，适合警示 / 可拾取物 / 新手引导高亮 */\r\nvar el = ctx.el;\r\nif (el) {\r\n  var t = 0;\r\n  ctx.setInterval(function () {\r\n    t += 0.12;\r\n    el.style.opacity = 0.35 + (Math.sin(t) + 1) / 2 * 0.65;\r\n  }, 30);\r\n}\r\n"
+      },
+      {
+        "id": "builtin_pulse",
+        "name": "默认-缩放脉冲",
+        "code": "/* 默认行为脚本：缩放脉冲\r\n * 心跳式缩放，适合按钮引导 / 强化提示 / Boss 出场 */\r\nvar el = ctx.el;\r\nif (el) {\r\n  var t = 0;\r\n  ctx.setInterval(function () {\r\n    t += 0.1;\r\n    var k = 1 + Math.sin(t) * 0.08;\r\n    el.style.transform = 'scale(' + k.toFixed(3) + ')';\r\n  }, 30);\r\n}\r\n"
+      },
+      {
+        "id": "builtin_wander",
+        "name": "默认-随机游走",
+        "code": "/* 默认行为脚本：随机游走\r\n * 在初始位置附近随机挑选目标点平滑移动，适合小怪 / NPC 闲逛 */\r\nvar el = ctx.el;\r\nif (el) {\r\n  var x0 = ctx.node.x, y0 = ctx.node.y;\r\n  var x = x0, y = y0, tx = x0, ty = y0;\r\n  // 每 2 秒挑一个新目标点（水平 ±60px，垂直 ±40px）\r\n  ctx.setInterval(function () {\r\n    tx = x0 + (Math.random() * 120 - 60);\r\n    ty = y0 + (Math.random() * 80 - 40);\r\n  }, 2000);\r\n  // 平滑逼近目标\r\n  ctx.setInterval(function () {\r\n    x += (tx - x) * 0.04;\r\n    y += (ty - y) * 0.04;\r\n    el.style.left = x + 'px';\r\n    el.style.top = y + 'px';\r\n    el.style.transform = tx < x ? 'scaleX(-1)' : '';\r\n  }, 30);\r\n}\r\n"
+      },
+      {
+        "id": "builtin_gridpath",
+        "name": "RPG-自动寻路",
+        "code": "/* 默认行为脚本：RPG-自动寻路（A*）\r\n * 在「瓦片地图」上用 A* 把本对象（我方）寻路到距离最近的「敌方」格子，\r\n * 白色虚线标出路径，本对象沿格心匀速走过去。\r\n * 需要：场景中存在瓦片地图；场景中有战斗标记为「敌方」的对象。\r\n * 碰撞：优先取本对象内的碰撞体（胶囊/角色碰撞），以其中心为寻路参考且整块碰撞体不能踩在障碍格；无碰撞体时退化为本对象包围盒。 */\r\nvar me = ctx.node, scene = ctx.scene, el = ctx.el;\r\nvar tiles = (scene.nodes || []).filter(function (n) { return n.type === 'tilemap' && !n.hidden; });\r\nvar tm = tiles[0];\r\nif (tm && el) {\r\n  var cell = (tm.props.cell | 0) || 32;\r\n  var cols = Math.max(1, Math.ceil(tm.w / cell));\r\n  var rows = Math.max(1, Math.ceil(tm.h / cell));\r\n  var blocked = {};\r\n  (tm.props.obstacles || []).forEach(function (k) { blocked[k] = 1; });\r\n\r\n  // 碰撞体优先：本对象内的胶囊/角色碰撞子节点存在时，以其中心为寻路参考，\r\n  // 且整块碰撞体范围都不能压在障碍格上；无碰撞体时退化为本对象包围盒\r\n  var kids = (scene.nodes || []).filter(function (n) { return n.parent === me.id && !n.hidden; });\r\n  var body = kids.filter(function (n) { return n.type === 'capsule'; })[0]\r\n          || kids.filter(function (n) { return n.type === 'collider'; })[0];\r\n  var cx0, cy0, hw, hh;                          // 碰撞参考中心（舞台坐标）+ 半宽/半高\r\n  if (body) {\r\n    var bp = body.props;\r\n    cx0 = body.x + body.w / 2 + (+bp.centerX || 0);   // Center 偏移同 Unity\r\n    cy0 = body.y + body.h / 2 + (+bp.centerY || 0);\r\n    if (body.type === 'capsule') {                    // 胶囊：半径 r + 高 H（1单位=节点短边）\r\n      var unit = Math.min(body.w, body.h);\r\n      var rr = Math.max(1, (bp.radius != null ? +bp.radius : 0.5) * unit);\r\n      var HH = Math.max((+bp.height || 2) * unit, 2 * rr);\r\n      if (bp.direction === 'x') { hw = HH / 2; hh = rr; }\r\n      else if (bp.direction === 'z') { hw = rr; hh = rr; }\r\n      else { hw = rr; hh = HH / 2; }\r\n    } else {                                          // 角色碰撞（矩形盒）：Size 倍率同 Unity\r\n      hw = body.w * (+bp.sizeX || 1) / 2;\r\n      hh = body.h * (+bp.sizeY || 1) / 2;\r\n    }\r\n  } else {\r\n    cx0 = me.x + me.w / 2; cy0 = me.y + me.h / 2;\r\n    hw = me.w / 2; hh = me.h / 2;\r\n  }\r\n  var SKIN = 1;                                  // 皮肤容差：贴边不算碰撞\r\n  var ehw = Math.max(0, hw - SKIN), ehh = Math.max(0, hh - SKIN);\r\n  var passable = function (c, r) {\r\n    if (blocked[c + ',' + r]) return false;      // 落脚格本身\r\n    if (!body) return true;                      // 无碰撞体：只看落脚格\r\n    // 碰撞中心对齐该格中心时，碰撞体包围盒覆盖的所有格都不能是障碍\r\n    var cx = c * cell + cell / 2, cy = r * cell + cell / 2;   // 相对地图\r\n    var c1 = Math.max(0, Math.floor((cx - ehw) / cell)), c2 = Math.min(cols - 1, Math.floor((cx + ehw) / cell));\r\n    var r1 = Math.max(0, Math.floor((cy - ehh) / cell)), r2 = Math.min(rows - 1, Math.floor((cy + ehh) / cell));\r\n    for (var ci = c1; ci <= c2; ci++) for (var ri = r1; ri <= r2; ri++) if (blocked[ci + ',' + ri]) return false;\r\n    return true;\r\n  };\r\n  var toCell = function (x, y) {\r\n    return {\r\n      c: Math.max(0, Math.min(cols - 1, Math.floor((x - tm.x) / cell))),\r\n      r: Math.max(0, Math.min(rows - 1, Math.floor((y - tm.y) / cell)))\r\n    };\r\n  };\r\n\r\n  // A*（4 向，曼哈顿启发）；不可达返回 null\r\n  var astar = function (s, e) {\r\n    var key = function (c, r) { return c + ',' + r; };\r\n    if (!passable(e.c, e.r)) return null;\r\n    if (s.c === e.c && s.r === e.r) return [s];\r\n    var h = function (c, r) { return Math.abs(c - e.c) + Math.abs(r - e.r); };\r\n    var open = [{ c: s.c, r: s.r, g: 0, f: h(s.c, s.r) }];\r\n    var gS = {}; gS[key(s.c, s.r)] = 0;\r\n    var from = {};\r\n    while (open.length) {\r\n      var bi = 0;\r\n      for (var i = 1; i < open.length; i++) if (open[i].f < open[bi].f) bi = i;\r\n      var cur = open.splice(bi, 1)[0];\r\n      if (cur.c === e.c && cur.r === e.r) {\r\n        var path = [], nd = { c: cur.c, r: cur.r };\r\n        while (nd) { path.unshift(nd); nd = from[key(nd.c, nd.r)]; }\r\n        return path;\r\n      }\r\n      var dirs = [[1, 0], [-1, 0], [0, 1], [0, -1]];\r\n      for (var d = 0; d < 4; d++) {\r\n        var c = cur.c + dirs[d][0], r = cur.r + dirs[d][1];\r\n        if (c < 0 || r < 0 || c >= cols || r >= rows || !passable(c, r)) continue;\r\n        var ng = cur.g + 1, k = key(c, r);\r\n        if (gS[k] != null && gS[k] <= ng) continue;\r\n        gS[k] = ng; from[k] = { c: cur.c, r: cur.r };\r\n        open.push({ c: c, r: r, g: ng, f: ng + h(c, r) });\r\n      }\r\n    }\r\n    return null;\r\n  };\r\n\r\n  // 起点：碰撞参考中心格\r\n  var start = toCell(cx0, cy0);\r\n\r\n  // 敌方对象（战斗标记 enemy）取各自所在格，A* 后选路径最短的可达者\r\n  var enemies = (scene.nodes || []).filter(function (n) {\r\n    return n.props && n.props.faction === 'enemy' && !n.hidden && n.id !== me.id;\r\n  });\r\n  var best = null;\r\n  enemies.forEach(function (en) {\r\n    var goal = toCell(en.x + en.w / 2, en.y + en.h / 2);\r\n    var p = astar(start, goal);\r\n    if (p && p.length > 1 && (!best || p.length < best.length)) best = p;\r\n  });\r\n\r\n  if (best) {\r\n    // 路径点（舞台坐标）：当前中心 -> 逐格中心\r\n    var pts = best.map(function (p) {\r\n      return { x: tm.x + p.c * cell + cell / 2, y: tm.y + p.r * cell + cell / 2 };\r\n    });\r\n    pts.unshift({ x: cx0, y: cy0 });\r\n\r\n    // 白色虚线画进瓦片地图视图（坐标相对地图，需 PIXI 预览环境）\r\n    var tv = ctx.getView ? ctx.getView(tm.id) : null;\r\n    if (tv && ctx.PIXI) {\r\n      var g = new ctx.PIXI.Graphics();\r\n      var DASH = 6, GAP = 5;\r\n      for (var i = 0; i < pts.length - 1; i++) {\r\n        var ax = pts[i].x - tm.x, ay = pts[i].y - tm.y;\r\n        var len = Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].y - pts[i].y);\r\n        if (!len) continue;\r\n        var ux = (pts[i + 1].x - pts[i].x) / len, uy = (pts[i + 1].y - pts[i].y) / len;\r\n        for (var dd = 0; dd < len; dd += DASH + GAP) {\r\n          var ee = Math.min(dd + DASH, len);\r\n          g.moveTo(ax + ux * dd, ay + uy * dd).lineTo(ax + ux * ee, ay + uy * ee);\r\n        }\r\n      }\r\n      g.stroke({ width: 2, color: 0xffffff, alpha: 0.9, cap: 'round' });\r\n      tv.addChild(g);\r\n    }\r\n\r\n    // 沿路径匀速移动（el 适配器写节点绝对坐标，子节点随容器跟随）\r\n    var SPEED = 3, seg = 0, prog = 0;   // px/帧\r\n    ctx.setInterval(function () {\r\n      var remain = SPEED;\r\n      while (remain > 0 && seg < pts.length - 1) {\r\n        var len = Math.hypot(pts[seg + 1].x - pts[seg].x, pts[seg + 1].y - pts[seg].y) || 1;\r\n        var left = len - prog;\r\n        if (remain >= left) { remain -= left; seg++; prog = 0; }\r\n        else { prog += remain; remain = 0; }\r\n      }\r\n      var px, py;\r\n      if (seg >= pts.length - 1) { px = pts[pts.length - 1].x; py = pts[pts.length - 1].y; }\r\n      else {\r\n        var a = pts[seg], b = pts[seg + 1];\r\n        var k = prog / (Math.hypot(b.x - a.x, b.y - a.y) || 1);\r\n        px = a.x + (b.x - a.x) * k; py = a.y + (b.y - a.y) * k;\r\n      }\r\n      // px,py 为碰撞参考中心；换算回节点左上角写入\r\n      el.style.left = (me.x + (px - cx0)) + 'px';\r\n      el.style.top = (me.y + (py - cy0)) + 'px';\r\n    }, 16);\r\n  }\r\n}\r\n"
       }
     ],
     "variables": [
@@ -44,7 +74,7 @@
         "name": "主界面",
         "nodes": [
           {
-            "id": "nmxjthwxh1",
+            "id": "nmxknnm1j1",
             "type": "tilemap",
             "name": "tilemap1",
             "x": 0,
@@ -61,7 +91,7 @@
             }
           },
           {
-            "id": "nmxjthwxh2",
+            "id": "nmxknnm1j2",
             "type": "skillbar",
             "name": "skillbar1",
             "x": 336,
@@ -75,7 +105,7 @@
             }
           },
           {
-            "id": "nmxjthwxh3",
+            "id": "nmxknnm1j3",
             "type": "player",
             "name": "玩家",
             "x": 165,
@@ -98,7 +128,7 @@
             }
           },
           {
-            "id": "nmxjthwxh4",
+            "id": "nmxknnm1j4",
             "type": "image",
             "name": "image2",
             "x": 90,
@@ -113,7 +143,7 @@
             }
           },
           {
-            "id": "nmxjthwxh5",
+            "id": "nmxknnm1j5",
             "type": "image",
             "name": "image1",
             "x": 250,
@@ -128,7 +158,7 @@
             }
           },
           {
-            "id": "nmxjthwxh6",
+            "id": "nmxknnm1j6",
             "type": "healthbar",
             "name": "healthbar1",
             "x": 62,
@@ -142,7 +172,7 @@
             }
           },
           {
-            "id": "nmxjthwxh7",
+            "id": "nmxknnm1j7",
             "type": "healthbar",
             "name": "healthbar2",
             "x": 62,
@@ -156,7 +186,7 @@
             }
           },
           {
-            "id": "nmxjthwxh8",
+            "id": "nmxknnm1j8",
             "type": "minimap",
             "name": "小地图",
             "x": 230,
@@ -170,7 +200,7 @@
             }
           },
           {
-            "id": "nmxjthwxh9",
+            "id": "nmxknnm1j9",
             "type": "combatpopup",
             "name": "combatpopup1",
             "x": 150,
@@ -184,7 +214,7 @@
             }
           },
           {
-            "id": "nmxjthwxha",
+            "id": "nmxknnm1ja",
             "type": "button",
             "name": "自动挂机按钮",
             "x": 12,
@@ -203,7 +233,7 @@
             }
           },
           {
-            "id": "nmxjthwxhb",
+            "id": "nmxknnm1jb",
             "type": "navbar",
             "name": "navbar1",
             "x": 0,
@@ -218,7 +248,7 @@
             }
           },
           {
-            "id": "nmxjthwxhc",
+            "id": "nmxknnm1jc",
             "type": "supplybar",
             "name": "supplybar1",
             "x": 336,
@@ -230,7 +260,7 @@
             "props": {}
           },
           {
-            "id": "nmxjthwxhd",
+            "id": "nmxknnm1jd",
             "type": "image",
             "name": "image3",
             "x": 4,
@@ -245,7 +275,7 @@
             }
           },
           {
-            "id": "nmxjthwxhe",
+            "id": "nmxknnm1je",
             "type": "image",
             "name": "image4",
             "x": 60,
@@ -260,7 +290,7 @@
             }
           },
           {
-            "id": "nmxjthwxhf",
+            "id": "nmxknnm1jf",
             "type": "label",
             "name": "铜币数量",
             "x": 250,
@@ -279,7 +309,7 @@
             }
           },
           {
-            "id": "nmxjthwxhg",
+            "id": "nmxknnm1jg",
             "type": "label",
             "name": "钻石数量",
             "x": 340,
@@ -298,7 +328,7 @@
             }
           },
           {
-            "id": "nmxjthwxhh",
+            "id": "nmxknnm1jh",
             "type": "currency",
             "name": "铜币",
             "x": 218,
@@ -313,7 +343,7 @@
             }
           },
           {
-            "id": "nmxjthwxhi",
+            "id": "nmxknnm1ji",
             "type": "currency",
             "name": "钻石",
             "x": 292,
@@ -328,7 +358,7 @@
             }
           },
           {
-            "id": "nmxjthwxhj",
+            "id": "nmxknnm1jj",
             "type": "avatar",
             "name": "角色头像",
             "x": 6,
@@ -353,7 +383,7 @@
         "name": "登录",
         "nodes": [
           {
-            "id": "nmxjthwxhk",
+            "id": "nmxknnm1jk",
             "type": "rect",
             "name": "背景",
             "x": 0,
@@ -369,7 +399,7 @@
             }
           },
           {
-            "id": "nmxjthwxhl",
+            "id": "nmxknnm1jl",
             "type": "panel",
             "name": "登录面板",
             "x": 45,
@@ -383,7 +413,7 @@
             }
           },
           {
-            "id": "nmxjthwxhm",
+            "id": "nmxknnm1km",
             "type": "label",
             "name": "标题",
             "x": 155,
@@ -402,7 +432,7 @@
             }
           },
           {
-            "id": "nmxjthwxhn",
+            "id": "nmxknnm1kn",
             "type": "input",
             "name": "账号",
             "x": 75,
@@ -416,7 +446,7 @@
             }
           },
           {
-            "id": "nmxjthwxho",
+            "id": "nmxknnm1ko",
             "type": "input",
             "name": "密码",
             "x": 75,
@@ -430,7 +460,7 @@
             }
           },
           {
-            "id": "nmxjthwxhp",
+            "id": "nmxknnm1kp",
             "type": "button",
             "name": "登录按钮",
             "x": 75,
@@ -457,7 +487,7 @@
         "name": "选区界面",
         "nodes": [
           {
-            "id": "nmxjthwxhq",
+            "id": "nmxknnm1kq",
             "type": "rect",
             "name": "背景",
             "x": 0,
@@ -473,7 +503,7 @@
             }
           },
           {
-            "id": "nmxjthwxhr",
+            "id": "nmxknnm1kr",
             "type": "panel",
             "name": "选区面板",
             "x": 40,
@@ -487,7 +517,7 @@
             }
           },
           {
-            "id": "nmxjthwxhs",
+            "id": "nmxknnm1ks",
             "type": "button",
             "name": "仙剑大区",
             "x": 95,
@@ -506,7 +536,7 @@
             }
           },
           {
-            "id": "nmxjthwxht",
+            "id": "nmxknnm1kt",
             "type": "list",
             "name": "区服列表",
             "x": 70,
@@ -528,7 +558,7 @@
         "name": "创角角色",
         "nodes": [
           {
-            "id": "nmxjthwxhu",
+            "id": "nmxknnm1ku",
             "type": "rect",
             "name": "背景",
             "x": 0,
@@ -544,7 +574,7 @@
             }
           },
           {
-            "id": "nmxjthwxhv",
+            "id": "nmxknnm1kv",
             "type": "label",
             "name": "标题",
             "x": 145,
@@ -563,7 +593,7 @@
             }
           },
           {
-            "id": "nmxjthwxhw",
+            "id": "nmxknnm1kw",
             "type": "player",
             "name": "预览角色",
             "x": 165,
@@ -586,7 +616,7 @@
             }
           },
           {
-            "id": "nmxjthwxhx",
+            "id": "nmxknnm1kx",
             "type": "input",
             "name": "名字输入",
             "x": 95,
@@ -600,7 +630,7 @@
             }
           },
           {
-            "id": "nmxjthwxhy",
+            "id": "nmxknnm1ky",
             "type": "button",
             "name": "确定按钮",
             "x": 145,
@@ -627,7 +657,7 @@
         "name": "背包",
         "nodes": [
           {
-            "id": "nmxjthwxhz",
+            "id": "nmxknnm1kz",
             "type": "rect",
             "name": "背景",
             "x": 0,
@@ -643,7 +673,7 @@
             }
           },
           {
-            "id": "nmxjthwxh10",
+            "id": "nmxknnm1k10",
             "type": "panel",
             "name": "背包面板",
             "x": 20,
@@ -657,7 +687,7 @@
             }
           },
           {
-            "id": "nmxjthwxh11",
+            "id": "nmxknnm1k11",
             "type": "tabs",
             "name": "分类页签",
             "x": 30,
@@ -672,7 +702,7 @@
             }
           },
           {
-            "id": "nmxjthwxh12",
+            "id": "nmxknnm1k12",
             "type": "list",
             "name": "物品格子",
             "x": 35,
@@ -686,7 +716,7 @@
             }
           },
           {
-            "id": "nmxjthwxh13",
+            "id": "nmxknnm1k13",
             "type": "navbar",
             "name": "底部导航",
             "x": 0,
@@ -709,7 +739,7 @@
         "name": "物品详情",
         "nodes": [
           {
-            "id": "nmxjthwxh14",
+            "id": "nmxknnm1k14",
             "type": "rect",
             "name": "背景",
             "x": 0,
@@ -725,7 +755,7 @@
             }
           },
           {
-            "id": "nmxjthwxh15",
+            "id": "nmxknnm1k15",
             "type": "panel",
             "name": "详情面板",
             "x": 35,
@@ -739,7 +769,7 @@
             }
           },
           {
-            "id": "nmxjthwxh16",
+            "id": "nmxknnm1k16",
             "type": "image",
             "name": "物品图标",
             "x": 155,
@@ -754,7 +784,7 @@
             }
           },
           {
-            "id": "nmxjthwxh17",
+            "id": "nmxknnm1k17",
             "type": "label",
             "name": "物品名称",
             "x": 145,
@@ -773,7 +803,7 @@
             }
           },
           {
-            "id": "nmxjthwxh18",
+            "id": "nmxknnm1k18",
             "type": "infodialog",
             "name": "属性说明",
             "x": 75,
@@ -787,7 +817,7 @@
             }
           },
           {
-            "id": "nmxjthwxh19",
+            "id": "nmxknnm1k19",
             "type": "button",
             "name": "使用按钮",
             "x": 75,
@@ -806,7 +836,7 @@
             }
           },
           {
-            "id": "nmxjthwxh1a",
+            "id": "nmxknnm1k1a",
             "type": "button",
             "name": "关闭按钮",
             "x": 205,
@@ -833,7 +863,7 @@
         "name": "选择地图",
         "nodes": [
           {
-            "id": "nmxjthwxh1b",
+            "id": "nmxknnm1k1b",
             "type": "rect",
             "name": "背景",
             "x": 0,
@@ -849,7 +879,7 @@
             }
           },
           {
-            "id": "nmxjthwxh1c",
+            "id": "nmxknnm1k1c",
             "type": "label",
             "name": "标题",
             "x": 130,
@@ -868,7 +898,7 @@
             }
           },
           {
-            "id": "nmxjthwxh1d",
+            "id": "nmxknnm1k1d",
             "type": "button",
             "name": "地图1",
             "x": 95,
@@ -887,7 +917,7 @@
             }
           },
           {
-            "id": "nmxjthwxh1e",
+            "id": "nmxknnm1k1e",
             "type": "button",
             "name": "地图2",
             "x": 95,
@@ -906,7 +936,7 @@
             }
           },
           {
-            "id": "nmxjthwxh1f",
+            "id": "nmxknnm1k1f",
             "type": "button",
             "name": "地图3",
             "x": 95,
@@ -933,7 +963,7 @@
         "name": "商店",
         "nodes": [
           {
-            "id": "nmxjthwxh1g",
+            "id": "nmxknnm1k1g",
             "type": "rect",
             "name": "背景",
             "x": 0,
@@ -949,7 +979,7 @@
             }
           },
           {
-            "id": "nmxjthwxh1h",
+            "id": "nmxknnm1k1h",
             "type": "label",
             "name": "标题",
             "x": 165,
@@ -968,7 +998,7 @@
             }
           },
           {
-            "id": "nmxjthwxh1i",
+            "id": "nmxknnm1k1i",
             "type": "tabs",
             "name": "商店页签",
             "x": 30,
@@ -983,7 +1013,7 @@
             }
           },
           {
-            "id": "nmxjthwxh1j",
+            "id": "nmxknnm1k1j",
             "type": "list",
             "name": "商品列表",
             "x": 35,
@@ -997,7 +1027,7 @@
             }
           },
           {
-            "id": "nmxjthwxh1k",
+            "id": "nmxknnm1k1k",
             "type": "button",
             "name": "关闭",
             "x": 145,

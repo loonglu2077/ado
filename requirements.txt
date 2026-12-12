@@ -1,0 +1,7 @@
+# 123IDE —— Python 壳子依赖
+# 安装：python -m pip install -r requirements.txt
+# 国内加速：python -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple -r requirements.txt
+
+PySide6>=6.6        # 桌面窗口 + 内嵌 Chromium（含 QtWebEngine，约 300MB）
+qrcode>=7.4         # /api/qr 服务端生成二维码
+pillow>=10.0        # qrcode 的 PNG 输出后端

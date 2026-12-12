@@ -293,7 +293,7 @@ const Toolbar = {
     ];
     const [css, pixiSrc, ...runtimeSrcs] = await Promise.all([
       fetch('css/style.css?' + V).then(r => r.text()),
-      opt.inlinePixi ? fetch('node_modules/pixi.js/dist/pixi.min.js').then(r => r.text()) : Promise.resolve(''),
+      opt.inlinePixi ? fetch('vendor/pixi.min.js').then(r => r.text()) : Promise.resolve(''),
       ...RUNTIME.map(f => fetch(f + '?' + V).then(r => r.text())),
     ]);
     const project = JSON.parse(JSON.stringify(opt.project || State.project));
@@ -509,7 +509,7 @@ loadExternalScripts().then(() => {
               const scriptFiles = this.externalizeScripts(ext.project);
               const [html, pixiSrc] = await Promise.all([
                 this.buildGameHtml(cfg, { project: ext.project }),
-                fetch('node_modules/pixi.js/dist/pixi.min.js').then(r => r.text()),
+                fetch('vendor/pixi.min.js').then(r => r.text()),
               ]);
               const projJSON = JSON.stringify(State.project, null, 2);   // 保留内嵌资源，供导回 IDE
               const readme = name + ' v' + ver + '\n\n'

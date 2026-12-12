@@ -1,6 +1,6 @@
 /* =====================================================
  * pixi-render.js —— PIXI 核心引擎层（编辑器舞台 / 预览运行共用）
- * 依赖：全局 PIXI（node_modules/pixi.js/dist/pixi.min.js，v8）
+ * 依赖：全局 PIXI（vendor/pixi.min.js，v8，已随仓库内置，无需 npm install）
  * 视觉 1:1 复刻原 DOM 方案（css/style.css 运行时控件外观）
  * ===================================================== */
 

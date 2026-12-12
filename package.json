@@ -1,6 +1,0 @@
-{
-  "dependencies": {
-    "pixi.js": "^8.19.0",
-    "qrcode": "^1.5.4"
-  }
-}

@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>放置游戏 IDE</title>
+<title>123IDE</title>
 <link rel="stylesheet" href="css/style.css?v=202612121300">
 </head>
 <body>
@@ -3905,7 +3905,7 @@
   function closeSettings() { $('#settingsMask').classList.remove('show'); }
 
   /* ---- 大模型接入 ---- */
-  // 生图代理已移植进 IDE 服务器（server.js /api/test 与 /api/generate），同源直连；file:// 打开时指向默认端口 8123
+  // 生图代理由 IDE 服务器提供（shell.py /api/test 与 /api/generate），同源直连；file:// 打开时指向默认端口 8123
   var PROXY_BASE = location.protocol.indexOf('http') === 0 ? '' : 'http://localhost:8123';
 
   // 提供商预设：接口地址、可选模型、获取密钥入口
@@ -4032,7 +4032,7 @@
       })
         .then(function(res) { showResult(res.status); })
         .catch(function(err) {
-          done(err.name === 'AbortError' ? '连接超时（8s）' : '连接失败（建议启动本地代理：node server.js）');
+          done(err.name === 'AbortError' ? '连接超时（8s）' : '连接失败（请确认已通过 启动.bat 或 shell.py 启动）');
         })
         .then(function() { clearTimeout(timer); });
     }
@@ -4105,7 +4105,7 @@
     })
       .then(
         function(res) { return res.json().then(function(d){ return { ok: res.ok, data: d }; }); },
-        function() { throw new Error('无法连接本地代理，请先运行 node server.js'); }
+        function() { throw new Error('无法连接本地代理，请先启动 shell.py'); }
       )
       .then(function(r) {
         if (!r.ok || r.data.error) throw new Error(r.data.error || 'HTTP 错误');
@@ -6679,7 +6679,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>节点补间动画编辑器\Stitle>
-<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js">\Sscript>
+<script src="vendor/jszip.min.js">\Sscript>
 <style>
   :root {
     --bg-primary: #0f0f1a; --bg-secondary: #1a1a2e; --bg-card: #1e1e36;
@@ -7694,7 +7694,7 @@
       a.click();
       return;
     }
-    if (typeof JSZip === 'undefined') { setStatus('JSZip 未加载（需要网络）'); return; }
+    if (typeof JSZip === 'undefined') { setStatus('JSZip 未加载（vendor/jszip.min.js 缺失）'); return; }
     const zip = new JSZip();
     for (let i = 0; i < state.frames.length; i++) {
       const blob = await new Promise(r => makeExportCanvas(state.frames[i], size).toBlob(r, 'image/png'));
@@ -9416,7 +9416,7 @@ window.__TOOL_PAGES__ = (function () {
   return map;
 })();
 </script>
-<script src="node_modules/pixi.js/dist/pixi.min.js"></script>
+<script src="vendor/pixi.min.js"></script>
 <script src="js/data.js?v=202607300092"></script>
 <script src="js/widgets-data.js?v=202607300092"></script>
 <script src="js/pathfind.js?v=202607300092"></script>

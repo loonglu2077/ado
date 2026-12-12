@@ -47,7 +47,7 @@ const Projects = {
   del(id) { return this.store('readwrite').then(st => this.reqP(st.delete(id))).then(r => { this._fsDelete(id); return r; }); },
 
   /* ---------------- 服务端落盘（projects/<工程ID>/，首次保存自动生成脚手架） ---------------- */
-  // 需通过 node server.js 启动才生效；纯静态服务器下 fetch 失败静默降级，不影响 IndexedDB 主存储
+  // 需通过 shell.py 启动才生效；纯静态服务器下 fetch 失败静默降级，不影响 IndexedDB 主存储
   _fsSave(rec) {
     if (!rec || !rec.id) return;
     fetch('api/projects/' + encodeURIComponent(rec.id), {
