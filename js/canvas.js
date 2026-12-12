@@ -298,16 +298,12 @@ const CanvasEd = {
     // 滚轮缩放 / 平移
     this.vp.addEventListener('wheel', e => {
       e.preventDefault();
+      // 普通滚轮不平移画布（画布固定）；仅 Ctrl/⌘+滚轮缩放
+      if (!(e.ctrlKey || e.metaKey)) return;
       const r = this.vp.getBoundingClientRect();
-      if (e.ctrlKey || e.metaKey) {
-        const factor = e.deltaY < 0 ? 1.1 : 0.9;
-        this.setZoom(State.zoom * factor, e.clientX - r.left, e.clientY - r.top);
-        document.getElementById('viewportSelect').value = State.viewportMode = '100';
-      } else {
-        State.panX -= e.deltaX;
-        State.panY -= e.deltaY;
-        this.applyTransform();
-      }
+      const factor = e.deltaY < 0 ? 1.1 : 0.9;
+      this.setZoom(State.zoom * factor, e.clientX - r.left, e.clientY - r.top);
+      document.getElementById('viewportSelect').value = State.viewportMode = '100';
     }, { passive: false });
 
     // 中键 / Alt+左键：拖动平移；空白左键：框选
