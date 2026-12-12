@@ -167,10 +167,12 @@ const Projects = {
       const blob = new Blob([JSON.stringify(rec.data, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
-      a.download = (rec.name || 'project') + '.json';
+      // 导出文件名用工程 ID（pjt_xxx.json），便于与工程目录一一对应
+      const fileName = (rec.id || rec.name || 'project') + '.json';
+      a.download = fileName;
       a.click();
       URL.revokeObjectURL(a.href);
-      toast('已导出：' + rec.name);
+      toast('已导出：' + fileName);
     });
   },
 
