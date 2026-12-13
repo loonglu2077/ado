@@ -8001,16 +8001,17 @@
   .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
 
   /* ---------- 主体 ---------- */
-  .app-body { flex: 1; overflow-y: auto; min-height: 0; padding: 18px 22px; }
-  .layout { display: grid; grid-template-columns: minmax(0,1fr) 340px; gap: 18px; max-width: 1080px; margin: 0 auto; align-items: start; }
+  .app-body { flex: 1; overflow-y: auto; min-height: 0; padding: 16px 20px; }
+  .layout { display: grid; grid-template-columns: minmax(0,1fr) 340px; gap: 14px; max-width: 1080px; margin: 0 auto; align-items: start; }
+  @media (max-width: 960px) { header .subtitle { display: none; } }
   @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
 
-  .col-left { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-  .col-right { position: sticky; top: 0; display: flex; flex-direction: column; gap: 16px; }
+  .col-left { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .col-right { position: sticky; top: 0; display: flex; flex-direction: column; gap: 12px; }
 
   .card {
     border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-secondary);
-    padding: 14px 16px 16px;
+    padding: 12px 14px 14px;
   }
   .card > .card-title {
     font-size: 12px; font-weight: 700; color: var(--text-primary); margin-bottom: 12px;
@@ -8019,7 +8020,7 @@
   .card > .card-title .ico { font-size: 15px; }
   .card > .card-title .tag { margin-left: auto; font-size: 10px; font-weight: 400; color: var(--text-muted); }
 
-  .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 12px 16px; }
+  .field-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 10px 14px; }
   .field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
   .field.full { grid-column: 1 / -1; }
   .field label { color: var(--text-secondary); font-size: 11px; display: flex; align-items: center; gap: 6px; }
@@ -8067,8 +8068,19 @@
   .sim-note { color: var(--text-muted); font-size: 10px; line-height: 1.6; margin-top: 10px; }
   .sim-note code { font-family: 'Consolas',monospace; color: var(--accent-hover); background: rgba(99,140,255,0.1); padding: 1px 5px; border-radius: 3px; }
 
+  /* 变量速查 */
+  .cheat-row { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; }
+  .cheat-row code { min-width: 44px; text-align: center; font-family: 'Consolas',monospace; font-size: 11px; color: var(--accent-hover); background: rgba(99,140,255,0.1); padding: 1px 5px; border-radius: 3px; }
+  .cheat-row span { color: var(--text-secondary); font-size: 11px; line-height: 1.5; }
+  .cheat-fns { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 10px; line-height: 1.6; }
+
+  /* 保存状态 */
+  .save-status { color: var(--success); font-size: 11px; white-space: nowrap; }
+  .save-status.dirty { color: var(--warning); }
+  .save-status:empty { display: none; }
+
   .foot {
-    max-width: 1080px; margin: 18px auto 0; display: flex; align-items: center; gap: 10px;
+    max-width: 1080px; margin: 14px auto 0; display: flex; align-items: center; gap: 10px;
     padding-top: 14px; border-top: 1px solid var(--border);
   }
   .foot .spacer { flex: 1; }
@@ -8079,7 +8091,11 @@
 
 <header>
   <h1>战斗\Sh1>
+  <div class="subtitle">战斗规则 · 出手顺序 / 伤害结算 / 队伍限制\Sdiv>
   <div class="spacer">\Sdiv>
+  <span id="saveStatus" class="save-status">\Sspan>
+  <button class="btn ghost" id="btnReset">恢复默认\Sbutton>
+  <button class="btn" id="btnSave">保存全部\Sbutton>
 \Sheader>
 
 <div class="app-body">
@@ -8137,16 +8153,6 @@
             <div class="unit" data-unit="%"><input type="number" id="bVariance" min="0" max="50" step="1">\Sdiv>
             <span class="tip">在基准伤害上下随机波动的百分比。\Sspan>
           \Sdiv>
-        \Sdiv>
-        <div class="switch-row">
-          <div class="sr-label">防御参与减伤<small>关闭后公式中的 def 视为 0\Ssmall>\Sdiv>
-          <label class="switch"><input type="checkbox" id="bDefEnabled"><span class="slider">\Sspan>\Slabel>
-        \Sdiv>
-      \Sdiv>
-
-      <div class="card">
-        <div class="card-title"><span class="ico">💥\Sspan>暴击\Sdiv>
-        <div class="field-grid">
           <div class="field">
             <label>基础暴击率\Slabel>
             <div class="unit" data-unit="%"><input type="number" id="bCritRate" min="0" max="100" step="1">\Sdiv>
@@ -8156,6 +8162,10 @@
             <div class="unit" data-unit="%"><input type="number" id="bCritDamage" min="100" step="5">\Sdiv>
             <span class="tip">150% 表示暴击时伤害 ×1.5。\Sspan>
           \Sdiv>
+        \Sdiv>
+        <div class="switch-row">
+          <div class="sr-label">防御参与减伤<small>关闭后公式中的 def 视为 0\Ssmall>\Sdiv>
+          <label class="switch"><input type="checkbox" id="bDefEnabled"><span class="slider">\Sspan>\Slabel>
         \Sdiv>
       \Sdiv>
 
@@ -8200,14 +8210,21 @@
           模拟结果用于校验规则配置，随左侧改动实时更新。
         \Sdiv>
       \Sdiv>
+      
+      <div class="card">
+        <div class="card-title"><span class="ico">📐\Sspan>变量速查\Sdiv>
+        <div class="cheat-row"><code>atk\Scode><span>攻击力\Sspan>\Sdiv>
+        <div class="cheat-row"><code>def\Scode><span>防御力（关闭「防御参与减伤」时视为 0）\Sspan>\Sdiv>
+        <div class="cheat-row"><code>mult\Scode><span>技能倍率\Sspan>\Sdiv>
+        <div class="cheat-row"><code>lv\Scode><span>等级\Sspan>\Sdiv>
+        <div class="cheat-fns">可用函数：min / max / abs / floor / ceil / round / pow / sqrt\Sdiv>
+      \Sdiv>
     \Sdiv>
   \Sdiv>
 
   <div class="foot">
     <div class="spacer">\Sdiv>
     <span class="hint">改动自动保存 · Ctrl+S 立即写回工程\Sspan>
-    <button class="btn ghost" id="btnReset">恢复默认\Sbutton>
-    <button class="btn" id="btnSave">保存全部\Sbutton>
   \Sdiv>
 \Sdiv>
 
