@@ -41,32 +41,8 @@ const Toolbar = {
   bindScenes() {
     document.getElementById('sceneSelect').addEventListener('change', e => this.switchScene(e.target.value));
 
-    document.getElementById('btnNewScene').addEventListener('click', () => {
-      Dialog.open({
-        title: '新建场景',
-        bodyHTML: `<input type="text" id="sceneNameInput" value="${nextSceneName('新场景')}">`,
-        onOk() {
-          const name = document.getElementById('sceneNameInput').value.trim();
-          if (!name) { toast('场景名不能为空'); return false; }
-          if (sceneByName(name)) { toast('场景名已存在'); return false; }
-          pushUndo();
-          const p = State.project;
-          const s = {
-            id: 's' + Date.now(),
-            name,
-            sceneType: 'goto',
-            isStart: false,
-            nodes: [mkNode('rect', '背景', 0, 0, p.designW, p.designH, { fill: '#141824' })],
-          };
-          p.scenes.push(s);
-          p.currentSceneId = s.id;
-          State.selectedIds = [];
-          markDirty();
-          App.refreshAll();
-          toast('已创建场景：' + name);
-        },
-      });
-    });
+    document.getElementById('btnNewScene').addEventListener('click', () => this.newSceneDialog());
+    document.getElementById('btnPanelNewScene').addEventListener('click', () => this.newSceneDialog());
 
     document.getElementById('btnRenameScene').addEventListener('click', () => {
       const s = curScene();
@@ -99,7 +75,41 @@ const Toolbar = {
       toast('已将「' + curScene().name + '」设为启动场景');
     });
 
-    document.getElementById('btnDelScene').addEventListener('click', () => {
+    document.getElementById('btnDelScene').addEventListener('click', () => this.delSceneDialog());
+    document.getElementById('btnPanelDelScene').addEventListener('click', () => this.delSceneDialog());
+
+    document.getElementById('btnPreview').addEventListener('click', () => this.openDebugWindow(State.project.currentSceneId));
+  },
+
+  /* 场景新建/删除对话框（顶栏按钮与「界面预览」面板头部共用） */
+  newSceneDialog() {
+      Dialog.open({
+        title: '新建场景',
+        bodyHTML: `<input type="text" id="sceneNameInput" value="${nextSceneName('新场景')}">`,
+        onOk() {
+          const name = document.getElementById('sceneNameInput').value.trim();
+          if (!name) { toast('场景名不能为空'); return false; }
+          if (sceneByName(name)) { toast('场景名已存在'); return false; }
+          pushUndo();
+          const p = State.project;
+          const s = {
+            id: 's' + Date.now(),
+            name,
+            sceneType: 'goto',
+            isStart: false,
+            nodes: [mkNode('rect', '背景', 0, 0, p.designW, p.designH, { fill: '#141824' })],
+          };
+          p.scenes.push(s);
+          p.currentSceneId = s.id;
+          State.selectedIds = [];
+          markDirty();
+          App.refreshAll();
+          toast('已创建场景：' + name);
+        },
+      });
+  },
+
+  delSceneDialog() {
       const p = State.project;
       if (p.scenes.length <= 1) { toast('至少保留一个场景'); return; }
       const s = curScene();
@@ -118,9 +128,6 @@ const Toolbar = {
           toast('场景已删除');
         },
       });
-    });
-
-    document.getElementById('btnPreview').addEventListener('click', () => this.openDebugWindow(State.project.currentSceneId));
   },
 
   /* ================= 调试窗口 ================= */

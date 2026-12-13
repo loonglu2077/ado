@@ -460,6 +460,8 @@ input, select { font-family: inherit; color: var(--text); }
   padding: 2px 5px; border-radius: 4px;
 }
 .icon-btn:hover { color: #fff; background: var(--bg-hover); }
+.sp-head-btns .icon-btn { display: inline-flex; align-items: center; justify-content: center; padding: 3px 5px; }
+.sp-head-btns .icon-btn svg { width: 14px; height: 14px; display: block; }
 .sp-grid {
   flex: 1 1 auto;
   overflow-y: auto;
