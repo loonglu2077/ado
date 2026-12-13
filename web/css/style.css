@@ -496,8 +496,8 @@ input, select { font-family: inherit; color: var(--text); }
 }
 #propResizer:hover, #propResizer.dragging { background: var(--accent); }
 #propPanel {
-  flex: 0 0 310px;
-  min-width: 310px; max-width: 480px;
+  flex: 0 0 300px;
+  min-width: 300px; max-width: 480px;
   display: flex; flex-direction: column;
   background: var(--bg-panel);
   border-left: 1px solid var(--border-soft);

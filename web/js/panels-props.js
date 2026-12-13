@@ -52,7 +52,7 @@ Object.assign(Panels, {
           <option value="fit" ${p.fitMode === 'fit' ? 'selected' : ''}>fit（完整显示，可能有黑边）</option>
           <option value="stretch" ${p.fitMode === 'stretch' ? 'selected' : ''}>stretch（拉伸变形）</option>
         </select></div>
-      <div class="pp-row"><label>本场景类型</label><select id="ppSceneType">${sceneTypeOpts}</select></div>
+      <div class="pp-row"><label>场景类型</label><select id="ppSceneType">${sceneTypeOpts}</select></div>
       <div class="pp-hint">设计分辨率是布局基准：横屏游戏用 1280×720，竖屏手游用 720×1280。<br><br>选中节点后此处显示节点属性。</div>`;
 
     const bindNum = (id, fn) => {
