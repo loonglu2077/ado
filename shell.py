@@ -52,10 +52,19 @@ from urllib.request import Request, urlopen
 # ---------------------------------------------------------------- 路径与常量
 
 def _resource_dir() -> Path:
-    """只读资源根：源码版是 shell.py 所在目录，PyInstaller 打包后是解包目录 _MEIPASS。"""
+    """只读资源根。
+
+    源码版：仓库根的 web/（改完即生效，和 dist/123IDE/web/ 对称）。
+    打包版：优先用 exe 同目录的 web/（外壳与网页分离，改网页不用重打包），
+    没有这份副本时退回 PyInstaller 内置解包目录 _MEIPASS（兼容旧包结构）。
+    """
     if getattr(sys, "frozen", False):
-        return Path(getattr(sys, "_MEIPASS", Path(sys.executable).parent))
-    return Path(__file__).resolve().parent
+        exe_dir = Path(sys.executable).resolve().parent
+        web = exe_dir / "web"
+        if (web / "index.html").is_file():
+            return web
+        return Path(getattr(sys, "_MEIPASS", exe_dir))
+    return Path(__file__).resolve().parent / "web"
 
 
 def _data_dir() -> Path:
@@ -673,9 +682,9 @@ def run_window(url: str, width: int, height: int, devtools: bool = False,
     用户数据目录独立，localStorage / IndexedDB 照常持久化。
     """
     try:
-        from PySide6.QtCore import QUrl
-        from PySide6.QtGui import QIcon
-        from PySide6.QtWidgets import QApplication
+        from PySide6.QtCore import Qt, QUrl
+        from PySide6.QtGui import QIcon, QKeySequence, QShortcut
+        from PySide6.QtWidgets import QApplication, QMenu
         from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
         from PySide6.QtWebEngineWidgets import QWebEngineView
     except ImportError:
@@ -705,6 +714,20 @@ def run_window(url: str, width: int, height: int, devtools: bool = False,
     view.setWindowTitle("123IDE")
     if icon.is_file():
         view.setWindowIcon(QIcon(str(icon)))
+
+    # 窗口级浏览器功能：QtWebEngine 默认没有 F5 / 右键刷新
+    for seq in ("F5", "Ctrl+R"):
+        sc = QShortcut(QKeySequence(seq), view)
+        sc.activated.connect(view.reload)
+    view.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
+
+    def _on_context_menu(pos):
+        menu = QMenu(view)
+        menu.addAction("重新加载\tF5", view.reload)
+        menu.exec(view.mapToGlobal(pos))
+
+    view.customContextMenuRequested.connect(_on_context_menu)
+
     view.resize(width, height)
     view.load(QUrl(url))
 

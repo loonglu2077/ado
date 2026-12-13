@@ -41,7 +41,7 @@ def check(name, cond, extra=""):
 
 print("[1] 静态文件")
 s, b = req("/")
-check("GET / 返回 IDE 首页", s == 200 and "放置游戏 IDE".encode("utf-8") in b, "status=%d len=%d" % (s, len(b)))
+check("GET / 返回 IDE 首页", s == 200 and "123IDE".encode("utf-8") in b, "status=%d len=%d" % (s, len(b)))
 s, b = req("/index.html")
 check("GET /index.html", s == 200 and len(b) > 400000, "len=%d" % len(b))
 s, b = req("/js/main.js")
@@ -87,7 +87,7 @@ d = tmp / "pjt_pytest"
 check("生成 index.html", (d / "index.html").is_file())
 check("生成 README.txt", (d / "README.txt").is_file())
 check("生成 assets/ 与 scripts/", (d / "assets").is_dir() and (d / "scripts").is_dir())
-check("复制内置脚本 7 个", len(list((d / "scripts").glob("*.js"))) == len(list((ROOT / "scripts").glob("*.js"))),
+check("复制内置脚本 7 个", len(list((d / "scripts").glob("*.js"))) == len(list((ROOT / "web" / "scripts").glob("*.js"))),
       "%d 个" % len(list((d / "scripts").glob("*.js"))))
 raw_index = (d / "index.html").read_bytes()
 check("index.html 为 LF 且 1960 字节", raw_index.count(b"\r\n") == 0 and len(raw_index) == 1960, "%d 字节" % len(raw_index))

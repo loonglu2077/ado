@@ -12,28 +12,30 @@
     %LOCALAPPDATA%\\IdleGameIDE\\qt-profile\\，换版本时把这两处一起带走即可。
 
 打包后的路径策略由 shell.py 的 _resource_dir() / _data_dir() 负责：
-    只读资源（index.html / css / js / vendor / scripts）走 sys._MEIPASS；
-    可写数据（projects/）走 exe 所在目录。
+    只读资源（index.html / css / js / vendor / scripts）优先走 exe 同目录的 web/，
+    没有时退回内置解包目录 _MEIPASS；可写数据（projects/）走 exe 所在目录。
+    改 web/ 里的网页文件后按 F5 或重开窗口即生效，不需要重新打包外壳。
 """
 
 from __future__ import annotations
 
 import argparse
 import shutil
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 APP_NAME = "123IDE"
 
-# 只读资源：(源, 包内目标目录)
+# 只读资源：(源, 包内目标目录)。源全部位于 web/，与 dist/123IDE/web/ 对称
 DATA_DIRS = [
-    ("index.html", "."),
-    ("favicon.ico", "."),
-    ("css", "css"),
-    ("js", "js"),
-    ("vendor", "vendor"),
-    ("scripts", "scripts"),
+    ("web/index.html", "."),
+    ("web/favicon.ico", "."),
+    ("web/css", "css"),
+    ("web/js", "js"),
+    ("web/vendor", "vendor"),
+    ("web/scripts", "scripts"),
 ]
 
 # 运行时才 import 的模块，PyInstaller 静态分析扫不到，必须显式声明
@@ -73,7 +75,7 @@ def build(clean: bool, console: bool = False) -> int:
         "--noconfirm",
         "--clean",
         "--console" if console else "--windowed",   # 控制台版仅用于排查启动问题
-        "--icon", str(ROOT / "favicon.ico"),
+        "--icon", str(ROOT / "web" / "favicon.ico"),
         "--distpath", str(ROOT / "dist"),
         "--workpath", str(ROOT / "build"),
         "--specpath", str(ROOT / "build"),
@@ -102,6 +104,24 @@ def build(clean: bool, console: bool = False) -> int:
     if not target.exists():
         print(f"[build] 打包失败：未找到 {target}", file=sys.stderr)
         return 1
+
+    # 外壳与网页分离：dist 下的 web/ 用目录联接指向仓库 web/。
+    # 改网页只改仓库 web/ 一处，F5 即生效；编码不支持联接时退回真实拷贝。
+    web_dir = target / "web"
+    src_web = ROOT / "web"
+    if web_dir.exists():
+        subprocess.run(["cmd", "/c", "rmdir", str(web_dir)],
+                       capture_output=True)  # 联接用 rmdir 移除，不触达目标目录
+        if web_dir.exists():
+            shutil.rmtree(web_dir)
+    made = subprocess.run(["cmd", "/c", "mklink", "/J", str(web_dir), str(src_web)],
+                          capture_output=True, text=True)
+    if made.returncode == 0:
+        print(f"[build] 网页资源联接：{web_dir} -> {src_web}")
+    else:
+        shutil.copytree(src_web, web_dir)
+        print(f"[build] 网页资源副本：{web_dir}")
+
     size = sum(p.stat().st_size for p in target.rglob("*") if p.is_file())
     print(f"[build] 完成：{target}  ({size / 1048576:.1f} MB)")
     return 0
