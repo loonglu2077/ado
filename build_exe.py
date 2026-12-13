@@ -69,6 +69,17 @@ def build(clean: bool, console: bool = False) -> int:
     # 紧接着写 base_library.zip 时就 FileNotFoundError。这里自己先建好。
     (ROOT / "build" / APP_NAME).mkdir(parents=True, exist_ok=True)
 
+    # PyInstaller COLLECT 会整个删掉 dist/<app>/ 再重建，exe 同目录的可写数据
+    # projects/（打包版用户的工程）会被连带删掉。先搬到仓库根暂存，打包后放回。
+    projects_backup = ROOT / ".dist_projects_backup"
+    src_projects = ROOT / "dist" / APP_NAME / "projects"
+    had_projects = src_projects.is_dir()
+    if had_projects:
+        if projects_backup.exists():
+            shutil.rmtree(projects_backup)
+        shutil.move(str(src_projects), str(projects_backup))
+        print(f"[build] 已暂存可写数据 {src_projects} -> {projects_backup}")
+
     args = [
         str(ROOT / "shell.py"),
         "--name", APP_NAME if not console else APP_NAME + "-console",
@@ -121,6 +132,14 @@ def build(clean: bool, console: bool = False) -> int:
     else:
         shutil.copytree(src_web, web_dir)
         print(f"[build] 网页资源副本：{web_dir}")
+
+    # 还原/初始化可写数据目录，保持与旧 dist 布局一致
+    dst_projects = target / "projects"
+    if had_projects:
+        shutil.move(str(projects_backup), str(dst_projects))
+        print(f"[build] 已还原可写数据 {dst_projects}")
+    elif not dst_projects.exists():
+        dst_projects.mkdir()
 
     size = sum(p.stat().st_size for p in target.rglob("*") if p.is_file())
     print(f"[build] 完成：{target}  ({size / 1048576:.1f} MB)")
