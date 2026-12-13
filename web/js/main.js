@@ -26,6 +26,15 @@ const App = {
     this.refreshAll();
     CanvasEd.fitView();
     this.loadBuiltinScripts();
+
+    // 调试弹窗模式：壳层以 index.html?__debugview=<场景id> 打开独立窗口时，
+    // 直接进入该场景的运行时预览（编辑器界面被全屏预览遮住，不参与交互）
+    const dbgScene = new URLSearchParams(location.search).get('__debugview');
+    if (dbgScene) {
+      document.title = (State.project.name || '123IDE') + ' · 调试';
+      Preview.close = () => window.close();      // Esc / 右上角关闭钮 = 关掉整个窗口
+      Preview.open(dbgScene);
+    }
   },
 
   /* ---------------- 默认行为脚本（启动时从运行目录 scripts/ 加载） ---------------- */

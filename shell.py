@@ -709,8 +709,41 @@ def run_window(url: str, width: int, height: int, devtools: bool = False,
     qprofile.setCachePath(str(profile / "cache"))
     qprofile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
 
+    popups: list[QWebEngineView] = []      # 持有引用，防止弹出窗口被 Python GC 回收
+
+    class IdeWebPage(QWebEnginePage):
+        """主页面导航拦截：同源 /app-debug/ 路径弹出独立调试窗口。
+
+        Qt 内核 window.open 的 createWindow 接管在 PySide6 下不生效
+        （返回的页面不会被导航），自定义 scheme 又不触发导航回调，
+        故前端把主页面导航到 /app-debug/open/<场景id>，这里拦截、
+        弹窗加载 index.html?__debugview=<场景id>、并拒绝本次导航。"""
+
+        def acceptNavigationRequest(self, url_, ntype, is_main_frame):
+            path = url_.path()
+            if is_main_frame and path.startswith("/app-debug"):
+                scene_id = path.rstrip("/").split("/")[-1] if path.count("/") >= 3 else ""
+                self._open_debug_popup(scene_id)
+                return False                     # 拦截，编辑器页面保持原状
+            return super().acceptNavigationRequest(url_, ntype, is_main_frame)
+
+        def _open_debug_popup(self, scene_id):
+            v = QWebEngineView()
+            v.setPage(IdeWebPage(qprofile, v))     # 弹窗里再开窗同样支持
+            v.setWindowTitle("123IDE 调试")
+            if icon.is_file():
+                v.setWindowIcon(QIcon(str(icon)))
+            # 手机竖版尺寸：预览运行时会按设计尺寸等比缩放居中
+            v.resize(500, 920)
+            for seq in ("F5", "Ctrl+R"):
+                sc = QShortcut(QKeySequence(seq), v)
+                sc.activated.connect(v.reload)
+            popups.append(v)
+            v.load(QUrl(f"{url}?__debugview={scene_id}" if scene_id else url))
+            v.show()
+
     view = QWebEngineView()
-    view.setPage(QWebEnginePage(qprofile, view))
+    view.setPage(IdeWebPage(qprofile, view))
     view.setWindowTitle("123IDE")
     if icon.is_file():
         view.setWindowIcon(QIcon(str(icon)))
