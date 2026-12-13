@@ -112,13 +112,11 @@ input, select { font-family: inherit; color: var(--text); }
 .tb-btn.danger { background: #3a1512; border-color: #6e2a22; color: #ff8a80; }
 .tb-btn.danger:hover { background: #4a1d18; border-color: var(--danger); }
 
-/* 删除类主按钮统一前置垃圾桶图标（Lucide trash-2，描边随文字色）。
-   覆盖：工具栏/面板 .tb-btn.danger（删除场景/节点/工程/存档）、
-   工具页模态 .btn.danger（删除技能/任务/脚本）、属性动作 .pact.danger */
-.tb-btn.danger, .btn.danger, .pact.danger {
+/* 主界面顶栏「删除场景」按钮前置垃圾桶图标（Lucide trash-2，描边随文字色） */
+#btnDelScene {
   display: inline-flex; align-items: center; justify-content: center; gap: 5px;
 }
-.tb-btn.danger::before, .btn.danger::before, .pact.danger::before {
+#btnDelScene::before {
   content: "";
   flex: 0 0 auto;
   width: 13px; height: 13px;
