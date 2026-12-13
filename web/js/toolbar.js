@@ -41,7 +41,6 @@ const Toolbar = {
   bindScenes() {
     document.getElementById('sceneSelect').addEventListener('change', e => this.switchScene(e.target.value));
 
-    document.getElementById('btnNewScene').addEventListener('click', () => this.newSceneDialog());
     document.getElementById('btnPanelNewScene').addEventListener('click', () => this.newSceneDialog());
 
     document.getElementById('btnRenameScene').addEventListener('click', () => {
@@ -75,7 +74,6 @@ const Toolbar = {
       toast('已将「' + curScene().name + '」设为启动场景');
     });
 
-    document.getElementById('btnDelScene').addEventListener('click', () => this.delSceneDialog());
     document.getElementById('btnPanelDelScene').addEventListener('click', () => this.delSceneDialog());
 
     document.getElementById('btnPreview').addEventListener('click', () => this.openDebugWindow(State.project.currentSceneId));
