@@ -2,7 +2,7 @@
   "id": "pjt_mxknof9r0mi6",
   "name": "小剑士",
   "createdAt": 1797094521423,
-  "updatedAt": 1797097746883,
+  "updatedAt": 1797154491006,
   "data": {
     "name": "小剑士",
     "designW": 390,
@@ -144,7 +144,7 @@
       {
         "id": "builtin_patrol",
         "name": "默认-巡逻往返",
-        "code": "/* 默认行为脚本：巡逻往返\r\n * 左右往返移动，并朝移动方向翻转 */\r\nvar el = ctx.el;\r\nif (el) {\r\n  var x0 = ctx.node.x, dir = 1, range = 80, step = 2, offset = 0;\r\n  ctx.setInterval(function () {\r\n    offset += step * dir;\r\n    if (offset > range || offset < -range) dir = -dir;\r\n    el.style.left = (x0 + offset) + 'px';\r\n    el.style.transform = dir < 0 ? 'scaleX(-1)' : '';\r\n  }, 30);\r\n}\r\n"
+        "code": "/* 默认行为脚本：巡逻往返\n * 左右往返移动，并朝移动方向翻转 */\nvar el = ctx.el;\nif (el) {\n  var x0 = ctx.node.x, dir = 1, range = 80, step = 2, offset = 0;\n  ctx.setInterval(function () {\n    offset += step * dir;\n    if (offset > range || offset < -range) dir = -dir;\n    el.style.left = (x0 + offset) + 'px';\n    el.style.transform = dir < 0 ? 'scaleX(-1)' : '';\n  }, 30);\n}\n"
       },
       {
         "id": "builtin_float",
@@ -1608,7 +1608,7 @@
         "isStart": false
       }
     ],
-    "currentSceneId": "s6",
+    "currentSceneId": "s1",
     "id": "pjt_mxknof9r0mi6",
     "build": {
       "format": "zip",
@@ -1617,6 +1617,410 @@
       "ver": "1.0.0",
       "startSceneId": "s1",
       "icon": ""
-    }
+    },
+    "dbSchemas": {
+      "items": {
+        "label": "物品表",
+        "icon": "📦",
+        "desc": "背包与补给数据来源",
+        "cols": [
+          {
+            "k": "id",
+            "label": "物品ID",
+            "type": "text",
+            "cls": "col-id",
+            "w": 100
+          },
+          {
+            "k": "name",
+            "label": "名称",
+            "type": "text",
+            "w": 110
+          },
+          {
+            "k": "icon",
+            "label": "图标",
+            "type": "text",
+            "w": 70,
+            "ph": "如 ⚔️"
+          },
+          {
+            "k": "quality",
+            "label": "品质",
+            "type": "select",
+            "w": 80,
+            "opts": [
+              [
+                0,
+                "灰"
+              ],
+              [
+                1,
+                "绿"
+              ],
+              [
+                2,
+                "蓝"
+              ],
+              [
+                3,
+                "紫"
+              ],
+              [
+                4,
+                "橙"
+              ]
+            ]
+          },
+          {
+            "k": "count",
+            "label": "数量",
+            "type": "number",
+            "w": 70,
+            "cls": "col-num"
+          },
+          {
+            "k": "desc",
+            "label": "描述",
+            "type": "text",
+            "w": 220,
+            "ph": "物品说明"
+          }
+        ]
+      },
+      "monsters": {
+        "label": "怪物表",
+        "icon": "👹",
+        "desc": "战斗数值",
+        "cols": [
+          {
+            "k": "id",
+            "label": "怪物ID",
+            "type": "text",
+            "cls": "col-id",
+            "w": 100
+          },
+          {
+            "k": "name",
+            "label": "名称",
+            "type": "text",
+            "w": 110
+          },
+          {
+            "k": "hp",
+            "label": "血量",
+            "type": "number",
+            "w": 80,
+            "cls": "col-num"
+          },
+          {
+            "k": "attack",
+            "label": "攻击",
+            "type": "number",
+            "w": 80,
+            "cls": "col-num"
+          },
+          {
+            "k": "defense",
+            "label": "防御",
+            "type": "number",
+            "w": 80,
+            "cls": "col-num"
+          },
+          {
+            "k": "gold",
+            "label": "金币",
+            "type": "number",
+            "w": 80,
+            "cls": "col-num"
+          }
+        ]
+      },
+      "drops": {
+        "label": "掉落表",
+        "icon": "🎁",
+        "desc": "怪物 → 物品掉落概率",
+        "cols": [
+          {
+            "k": "id",
+            "label": "掉落ID",
+            "type": "text",
+            "cls": "col-id",
+            "w": 100
+          },
+          {
+            "k": "monster",
+            "label": "怪物",
+            "type": "ref",
+            "w": 110,
+            "refTable": "monsters",
+            "refColumn": "name"
+          },
+          {
+            "k": "item",
+            "label": "物品",
+            "type": "ref",
+            "w": 110,
+            "refTable": "items",
+            "refColumn": "name"
+          },
+          {
+            "k": "rate",
+            "label": "概率%",
+            "type": "number",
+            "w": 80,
+            "cls": "col-num"
+          },
+          {
+            "k": "count",
+            "label": "数量",
+            "type": "number",
+            "w": 70,
+            "cls": "col-num"
+          }
+        ]
+      },
+      "tasks": {
+        "label": "任务表",
+        "icon": "📜",
+        "desc": "任务链配置",
+        "cols": [
+          {
+            "k": "id",
+            "label": "任务ID",
+            "type": "text",
+            "cls": "col-id",
+            "w": 100
+          },
+          {
+            "k": "name",
+            "label": "任务名",
+            "type": "text",
+            "w": 120
+          },
+          {
+            "k": "condition",
+            "label": "条件",
+            "type": "text",
+            "w": 180,
+            "ph": "如 击败史莱姆×3"
+          },
+          {
+            "k": "reward",
+            "label": "奖励",
+            "type": "text",
+            "w": 180,
+            "ph": "如 药水×2"
+          },
+          {
+            "k": "dialog",
+            "label": "对话",
+            "type": "text",
+            "w": 220,
+            "ph": "NPC 对话文本"
+          }
+        ]
+      }
+    },
+    "db": {
+      "items": [
+        {
+          "id": "sword",
+          "name": "铁剑",
+          "icon": "⚔️",
+          "quality": 1,
+          "count": 1,
+          "desc": "新手铁剑，攻击+10"
+        },
+        {
+          "id": "shield",
+          "name": "木盾",
+          "icon": "🛡️",
+          "quality": 0,
+          "count": 1,
+          "desc": "木质盾牌，防御+5"
+        },
+        {
+          "id": "potion",
+          "name": "药水",
+          "icon": "🧪",
+          "quality": 1,
+          "count": 5,
+          "desc": "恢复 50 点生命"
+        },
+        {
+          "id": "gem",
+          "name": "宝石",
+          "icon": "💎",
+          "quality": 3,
+          "count": 2,
+          "desc": "稀有宝石，可镶嵌装备"
+        },
+        {
+          "id": "scroll",
+          "name": "卷轴",
+          "icon": "📜",
+          "quality": 2,
+          "count": 1,
+          "desc": "随机技能卷轴"
+        },
+        {
+          "id": "meat",
+          "name": "肉干",
+          "icon": "🍖",
+          "quality": 0,
+          "count": 8,
+          "desc": "恢复 20 点生命"
+        },
+        {
+          "id": "key",
+          "name": "钥匙",
+          "icon": "🔑",
+          "quality": 1,
+          "count": 1,
+          "desc": "开启宝箱的钥匙"
+        },
+        {
+          "id": "goldbag",
+          "name": "金袋",
+          "icon": "💰",
+          "quality": 2,
+          "count": 3,
+          "desc": "装着 100 金币"
+        }
+      ],
+      "monsters": [
+        {
+          "id": "slime",
+          "name": "史莱姆",
+          "hp": 30,
+          "attack": 5,
+          "defense": 2,
+          "gold": 10
+        },
+        {
+          "id": "wolf",
+          "name": "野狼",
+          "hp": 50,
+          "attack": 8,
+          "defense": 3,
+          "gold": 25
+        },
+        {
+          "id": "goblin",
+          "name": "哥布林",
+          "hp": 80,
+          "attack": 12,
+          "defense": 6,
+          "gold": 40
+        },
+        {
+          "id": "skeleton",
+          "name": "骷髅兵",
+          "hp": 120,
+          "attack": 18,
+          "defense": 10,
+          "gold": 60
+        },
+        {
+          "id": "knight",
+          "name": "暗影骑士",
+          "hp": 300,
+          "attack": 35,
+          "defense": 25,
+          "gold": 150
+        }
+      ],
+      "drops": [
+        {
+          "id": "d1",
+          "monster": "史莱姆",
+          "item": "药水",
+          "rate": 40,
+          "count": 1
+        },
+        {
+          "id": "d2",
+          "monster": "野狼",
+          "item": "肉干",
+          "rate": 50,
+          "count": 2
+        },
+        {
+          "id": "d3",
+          "monster": "哥布林",
+          "item": "铁剑",
+          "rate": 20,
+          "count": 1
+        },
+        {
+          "id": "d4",
+          "monster": "骷髅兵",
+          "item": "木盾",
+          "rate": 25,
+          "count": 1
+        },
+        {
+          "id": "d5",
+          "monster": "暗影骑士",
+          "item": "宝石",
+          "rate": 15,
+          "count": 1
+        }
+      ],
+      "tasks": [
+        {
+          "id": "t1",
+          "name": "新手启程",
+          "condition": "击败史莱姆×3",
+          "reward": "药水×2",
+          "dialog": "冒险者，先打败 3 只史莱姆证明你的实力吧！"
+        },
+        {
+          "id": "t2",
+          "name": "收集材料",
+          "condition": "获得肉干×5",
+          "reward": "金币+100",
+          "dialog": "旅店的猎人需要一些肉干。"
+        },
+        {
+          "id": "t3",
+          "name": "讨伐野狼",
+          "condition": "击败野狼×5",
+          "reward": "铁剑×1",
+          "dialog": "村外的野狼越来越猖狂了！"
+        }
+      ]
+    },
+    "battle": {
+      "turnOrder": "speed",
+      "actionBar": 10000,
+      "speedFactor": 1,
+      "tieBreak": "rand",
+      "damageFormula": "atk * mult - def * 0.5",
+      "minDamage": 1,
+      "variance": 10,
+      "defEnabled": true,
+      "critRate": 15,
+      "critDamage": 150,
+      "maxParty": 4,
+      "pvpRatio": 80,
+      "elementCounter": true,
+      "allowFlee": true
+    },
+    "skills": [
+      {
+        "id": "sk_mxlfetxhgz50c",
+        "name": "新技能",
+        "icon": "✨",
+        "type": "active",
+        "damage": "",
+        "cooldown": 5,
+        "cost": 10,
+        "range": 0,
+        "effect": "",
+        "desc": ""
+      }
+    ]
   }
 }
