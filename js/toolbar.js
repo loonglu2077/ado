@@ -565,7 +565,13 @@ loadExternalScripts().then(() => {
   bindRail() {
     // 已实现的功能模块
     const railActions = {
-      agent: () => AiAgent.toggle(),
+      agent: () => {
+        // 工具页打开时先回到主界面，面板已开则保持，未开则打开
+        const toolOpen = !document.getElementById('toolWorkspace').classList.contains('hidden');
+        if (typeof closeTool === 'function') closeTool();
+        if (toolOpen) { if (!AiAgent.isOpen()) AiAgent.open(); }
+        else AiAgent.toggle();
+      },
       code: () => openTool('script_manager.html', '行为脚本管理'),
       vars: () => openTool('var_manager.html', '全局变量管理'),
       frames: () => openTool('ani_editor.html', '序列帧切割工具'),
