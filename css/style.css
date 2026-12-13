@@ -816,12 +816,15 @@ input, select { font-family: inherit; color: var(--text); }
 .dialog.wide .dialog-body { max-height: 72vh; }
 
 /* ================= 智能体 AI 助手面板 ================= */
+/* 停靠在左侧图标栏与组件面板之间 */
+#railbar { order: -2; }
 #aiPanel {
+  order: -1;
   flex: 0 0 360px;
   min-width: 300px;
   display: flex; flex-direction: column;
   background: var(--bg-panel);
-  border-left: 1px solid var(--border-soft);
+  border-right: 1px solid var(--border-soft);
   position: relative;
 }
 #aiPanel.hidden { display: none; }
