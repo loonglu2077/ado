@@ -787,7 +787,6 @@
   <header>
     <div class="header-top">
       <h1>序列帧切割工具\Sh1>
-      <button class="btn btn-secondary" id="backBtn" style="margin-left:auto" data-tooltip="回到 IDE 编辑器">← 返回 IDE\Sbutton>
     \Sdiv>
     <div class="controls">
       <div class="page-tabs" id="pageTabs">
@@ -2260,8 +2259,6 @@
   window.addEventListener('mousemove', e => { if (!isPanning) return; panX = panStartOX + (e.clientX - panStartX); panY = panStartOY + (e.clientY - panStartY); applyTransform(); });
   window.addEventListener('mouseup', () => { isPanning = false; canvasWrap.classList.remove('grabbing'); });
 
-  /* ================= 返回 IDE ================= */
-  $('backBtn').addEventListener('click', () => { window.parent.closeTool ? window.parent.closeTool() : (location.href = 'index.html'); });
 
   /* ================= 初始化 ================= */
   renderAssetList();
@@ -2852,7 +2849,6 @@
     <div class="topbar-right">
       <button class="topbar-btn" id="styleAnchorBtn"><span>🔒\Sspan><span>风格锚点\Sspan>\Sbutton>
       <button class="topbar-btn" id="settingsBtn"><span>⚙️\Sspan><span>设置\Sspan>\Sbutton>
-      <button class="topbar-btn" id="backEditorBtn"><span>←\Sspan><span>返回 IDE\Sspan>\Sbutton>
     \Sdiv>
   \Sheader>
 
@@ -2916,7 +2912,7 @@
 
       <div class="lp-section">
         <div class="ref-header">
-          <div class="lp-label" style="margin-bottom:0;"><span>参考图\Sspan><span class="lp-tip">（图生图·风格/角色锁定·动画帧 最多 8 张·共用）\Sspan>\Sdiv>
+          <div class="lp-label" style="margin-bottom:0;"><span>参考图\Sspan>\Sdiv>
           <div class="ref-counter" id="refCounter">0/8\Sdiv>
         \Sdiv>
         <div class="ref-dropzone" id="refDropzone">记录图/素材点「+参考」「◉」加进来\Sdiv>
@@ -4247,12 +4243,6 @@
   });
   $('#styleAnchorBtn').addEventListener('click', function(){ toast('风格锚点：锁定当前生成风格'); });
   $('#settingsBtn').addEventListener('click', openSettings);
-  $('#backEditorBtn').addEventListener('click', function(){
-    /* 单入口 iframe 优先关闭工具工作区，独立打开时保留原返回逻辑 */
-    if (window.parent !== window && window.parent.closeTool) { window.parent.closeTool(); return; }
-    if (window.opener && !window.opener.closed) { window.close(); return; }
-    location.href = location.port === '8791' ? 'http://localhost:8123/index.html' : '../index.html';
-  });
 
   /* ================= Shortcuts ================= */
   function scrollFrameIntoView(idx) {
@@ -4362,8 +4352,6 @@
   .btn.ghost:hover { border-color: var(--border-hover); color: var(--text-primary); }
   .btn.danger { background: linear-gradient(135deg, var(--danger), #d94f6f); box-shadow: 0 2px 8px rgba(255,107,138,0.2); }
   .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
-  #saveStatus { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
-  #saveStatus.dirty { color: var(--warning); }
 
   /* ---------- 主体 ---------- */
   .app-body { flex: 1; display: flex; min-height: 0; }
@@ -4458,10 +4446,7 @@
 
 <header>
   <h1>技能\Sh1>
-  <span class="subtitle">技能编辑：伤害公式、冷却、特效绑定\Sspan>
   <div class="spacer">\Sdiv>
-  <span id="saveStatus">\Sspan>
-  <button class="btn ghost" id="backBtn" title="返回 IDE">← 返回 IDE\Sbutton>
 \Sheader>
 
 <div class="app-body">
@@ -4572,12 +4557,14 @@
   function persist() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
     const el = $('saveStatus');
+    if (!el) return;
     el.textContent = '已保存 · 改动自动写回工程';
     el.classList.remove('dirty');
   }
 
   function markDirty() {
     const el = $('saveStatus');
+    if (!el) return;
     el.textContent = '● 有未保存的改动';
     el.classList.add('dirty');
   }
@@ -4591,6 +4578,7 @@
 
   function toast(msg) {
     const el = $('saveStatus');
+    if (!el) return;
     el.textContent = msg;
     el.classList.remove('dirty');
   }
@@ -4744,18 +4732,15 @@
     if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); clearTimeout(saveTimer); persist(); toast('已保存全部技能'); }
   });
 
-  $('backBtn').addEventListener('click', () => { window.parent.closeTool ? window.parent.closeTool() : (location.href = 'index.html'); });
 
   /* ---------------- 启动 ---------------- */
   if (!loadProject()) {
     $('skList').innerHTML = '<div class="sk-empty-side">未找到工程数据<br>请先在 IDE 中打开工程\Sdiv>';
-    $('saveStatus').textContent = '未连接工程';
     $('btnAddSkill').style.pointerEvents = 'none';
     $('btnAddSkill').style.opacity = '0.4';
   } else {
     renderList();
     fillForm();
-    $('saveStatus').textContent = '已就绪 · 改动自动写回工程';
   }
 })();
 \Sscript>
@@ -4822,8 +4807,6 @@
   .btn.ghost:hover { border-color: var(--border-hover); color: var(--text-primary); }
   .btn.danger { background: linear-gradient(135deg, var(--danger), #d94f6f); box-shadow: 0 2px 8px rgba(255,107,138,0.2); }
   .btn.small { padding: 4px 10px; font-size: 11px; }
-  #saveStatus { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
-  #saveStatus.dirty { color: var(--warning); }
 
   /* ---------- 主体 ---------- */
   .app-body { flex: 1; display: flex; min-height: 0; }
@@ -4897,10 +4880,7 @@
 
 <header>
   <h1>瓦片地图绘制\Sh1>
-  <span class="subtitle">绘制障碍网格 · 寻路演示 · 保存为地图资源\Sspan>
   <div class="spacer">\Sdiv>
-  <span id="saveStatus">\Sspan>
-  <button class="btn ghost" id="backBtn" title="返回 IDE">← 返回 IDE\Sbutton>
 \Sheader>
 
 <div class="app-body">
@@ -5002,16 +4982,19 @@
   function saveAll() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
     const el = $('saveStatus');
+    if (!el) return;
     el.textContent = '已保存 · 改动自动保存到工程文件';
     el.classList.remove('dirty');
   }
   function markDirty() {
     const el = $('saveStatus');
+    if (!el) return;
     el.textContent = '● 有未保存的改动';
     el.classList.add('dirty');
   }
   function toast(msg) {
     const el = $('saveStatus');
+    if (!el) return;
     el.textContent = msg;
     el.classList.remove('dirty');
   }
@@ -5336,15 +5319,12 @@
     fr.readAsText(f);
   });
 
-  $('backBtn').addEventListener('click', () => { window.parent.closeTool ? window.parent.closeTool() : (location.href = 'index.html'); });
 
   /* ---------------- 启动 ---------------- */
   if (!loadProject()) {
-    $('saveStatus').textContent = '未连接工程';
     $('btnSave').disabled = true;
   }
   fitCanvas(); draw(); renderLib();
-  $('saveStatus').textContent = '已就绪 · 保存到工程后可在 IDE 中使用';
 })();
 \Sscript>
 \Sbody>
@@ -5407,8 +5387,6 @@
   .btn:active { transform: translateY(0); }
   .btn.ghost { background: transparent; border: 1px solid var(--border); box-shadow: none; color: var(--text-secondary); }
   .btn.ghost:hover { border-color: var(--border-hover); color: var(--text-primary); }
-  #saveStatus { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
-  #saveStatus.dirty { color: var(--warning); }
 
   /* ---------- 主体 ---------- */
   .app-body { flex: 1; display: flex; flex-direction: column; min-height: 0; padding: 16px 20px; gap: 12px; }
@@ -5451,10 +5429,7 @@
 
 <header>
   <h1>全局变量\Sh1>
-  <span class="subtitle">预览运行时的跨组件共享数据\Sspan>
   <div class="spacer">\Sdiv>
-  <span id="saveStatus">\Sspan>
-  <button class="btn ghost" id="backBtn" title="返回 IDE">← 返回 IDE\Sbutton>
 \Sheader>
 
 <div class="app-body">
@@ -5500,18 +5475,21 @@
   function saveAll() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
     const el = $('saveStatus');
+    if (!el) return;
     el.textContent = '已保存 · 改动自动保存到工程文件';
     el.classList.remove('dirty');
   }
 
   function markDirty() {
     const el = $('saveStatus');
+    if (!el) return;
     el.textContent = '● 有未保存的改动';
     el.classList.add('dirty');
   }
 
   function toast(msg) {
     const el = $('saveStatus');
+    if (!el) return;
     el.textContent = msg;
     el.classList.remove('dirty');
   }
@@ -5589,17 +5567,14 @@
     if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveCurrent(); }
   });
 
-  $('backBtn').addEventListener('click', () => { window.parent.closeTool ? window.parent.closeTool() : (location.href = 'index.html'); });
 
   /* ---------------- 启动 ---------------- */
   if (!loadProject()) {
     $('varRows').innerHTML = '<div class="var-empty">未找到工程数据，请先在 IDE 中打开工程\Sdiv>';
-    $('saveStatus').textContent = '未连接工程';
     $('varAdd').disabled = true;
     $('varSave').disabled = true;
   } else {
     renderRows();
-    $('saveStatus').textContent = '已就绪 · 改动自动保存到工程文件';
   }
 })();
 \Sscript>
@@ -5665,8 +5640,6 @@
   .btn.ghost { background: transparent; border: 1px solid var(--border); box-shadow: none; color: var(--text-secondary); }
   .btn.ghost:hover { border-color: var(--border-hover); color: var(--text-primary); }
   .btn.danger { background: linear-gradient(135deg, var(--danger), #d94f6f); box-shadow: 0 2px 8px rgba(255,107,138,0.2); }
-  #saveStatus { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
-  #saveStatus.dirty { color: var(--warning); }
 
   /* Body */
   .app-body { flex: 1; display: flex; min-height: 0; }
@@ -5852,10 +5825,7 @@
 
 <header>
   <h1>数据库\Sh1>
-  <span class="subtitle">游戏数值表：物品 / 怪物 / 掉落 / 任务\Sspan>
   <div class="spacer">\Sdiv>
-  <span id="saveStatus">\Sspan>
-  <button class="btn ghost" id="backBtn" title="返回 IDE">← 返回 IDE\Sbutton>
 \Sheader>
 
 <div class="app-body">
@@ -6022,8 +5992,7 @@
   function saveAll() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
     const el = $('saveStatus');
-    el.textContent = '已保存 · 改动自动保存到工程文件';
-    el.classList.remove('dirty');
+    if (el) { el.textContent = '已保存 · 改动自动保存到工程文件'; el.classList.remove('dirty'); }
   }
 
   function saveAllSilent() {
@@ -6032,12 +6001,14 @@
 
   function markDirty() {
     const el = $('saveStatus');
+    if (!el) return;
     el.textContent = '● 有未保存的改动';
     el.classList.add('dirty');
   }
 
   function toast(msg) {
     const el = $('saveStatus');
+    if (!el) return;
     el.textContent = msg;
     el.classList.remove('dirty');
   }
@@ -6653,12 +6624,10 @@
     if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); saveAll(); toast('已保存全部数据表'); }
     if (e.key === 'Escape') { closeModal(); hideRefTooltip(); }
   });
-  $('backBtn').addEventListener('click', () => { window.parent.closeTool ? window.parent.closeTool() : (location.href = 'index.html'); });
 
   /* ---- 启动 ---- */
   if (!loadProject()) {
     $('dbTables').innerHTML = '<div style="color:var(--text-muted);text-align:center;padding:20px 6px">未找到工程数据，请先在 IDE 中打开工程\Sdiv>';
-    $('saveStatus').textContent = '未连接工程';
     return;
   }
   // 迁移 & 初始化
@@ -6670,7 +6639,6 @@
   if (seeded) saveAll();
   curTable = allTableKeys()[0] || 'items';
   renderAll();
-  $('saveStatus').textContent = '已就绪 · 改动自动保存到工程文件';
 })();
 \Sscript>
 \Sbody>
@@ -6969,7 +6937,6 @@
     <div class="separator">\Sdiv>
     <div class="controls" style="margin-left:auto">
       <span class="tl-info" id="headerInfo">\Sspan>
-      <button class="btn btn-secondary btn-sm" id="backBtn" data-tooltip="回到 IDE">← 返回 IDE\Sbutton>
     \Sdiv>
   \Sdiv>
   <div class="controls">
@@ -7928,7 +7895,6 @@
     updateHeaderInfo(); rebuildTimeline(); updatePropsPanel();
   });
   $('playSpeed').addEventListener('change', () => { state.speed = clamp(parseFloat($('playSpeed').value) || 1, 0.25, 4); });
-  $('backBtn').addEventListener('click', () => { window.parent.closeTool ? window.parent.closeTool() : (location.href = 'index.html'); });
 
   /* ================= 信息 ================= */
   function updateHeaderInfo() {
@@ -8033,8 +7999,6 @@
   .btn.ghost { background: transparent; border: 1px solid var(--border); box-shadow: none; color: var(--text-secondary); }
   .btn.ghost:hover { border-color: var(--border-hover); color: var(--text-primary); }
   .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
-  #saveStatus { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
-  #saveStatus.dirty { color: var(--warning); }
 
   /* ---------- 主体 ---------- */
   .app-body { flex: 1; overflow-y: auto; min-height: 0; padding: 18px 22px; }
@@ -8115,10 +8079,7 @@
 
 <header>
   <h1>战斗\Sh1>
-  <span class="subtitle">战斗规则配置：出手顺序、伤害结算\Sspan>
   <div class="spacer">\Sdiv>
-  <span id="saveStatus">\Sspan>
-  <button class="btn ghost" id="backBtn" title="返回 IDE">← 返回 IDE\Sbutton>
 \Sheader>
 
 <div class="app-body">
@@ -8293,17 +8254,19 @@
   function persist() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
     const el = $('saveStatus');
+    if (!el) return;
     el.textContent = '已保存 · 改动自动写回工程';
     el.classList.remove('dirty');
   }
   function markDirty() {
     const el = $('saveStatus');
+    if (!el) return;
     el.textContent = '● 有未保存的改动';
     el.classList.add('dirty');
   }
   let saveTimer = null;
   function autoSave() { markDirty(); clearTimeout(saveTimer); saveTimer = setTimeout(persist, 500); }
-  function toast(msg) { const el = $('saveStatus'); el.textContent = msg; el.classList.remove('dirty'); }
+  function toast(msg) { const el = $('saveStatus'); if (!el) return; el.textContent = msg; el.classList.remove('dirty'); }
 
   function num(v) { const n = parseFloat(v); return isNaN(n) ? 0 : n; }
 
@@ -8383,18 +8346,15 @@
   document.addEventListener('keydown', e => {
     if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); clearTimeout(saveTimer); persist(); toast('战斗规则已保存'); }
   });
-  $('backBtn').addEventListener('click', () => { window.parent.closeTool ? window.parent.closeTool() : (location.href = 'index.html'); });
 
   /* ---------------- 启动 ---------------- */
   if (!loadProject()) {
-    $('saveStatus').textContent = '未连接工程';
     document.querySelector('.app-body').innerHTML = '<div style="text-align:center;color:var(--text-muted);padding:60px 0">未找到工程数据，请先在 IDE 中打开工程\Sdiv>';
   } else {
     if (!project.battle) { project.battle = Object.assign({}, DEFAULTS); persist(); }
     else project.battle = Object.assign({}, DEFAULTS, project.battle); // 补齐缺失字段
     fillForm();
     runSim();
-    $('saveStatus').textContent = '已就绪 · 改动自动写回工程';
   }
 })();
 \Sscript>
@@ -8460,8 +8420,6 @@
   .btn.ghost:hover { border-color: var(--border-hover); color: var(--text-primary); }
   .btn.danger { background: linear-gradient(135deg, var(--danger), #d94f6f); box-shadow: 0 2px 8px rgba(255,107,138,0.2); }
   .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
-  #saveStatus { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
-  #saveStatus.dirty { color: var(--warning); }
 
   /* ---------- 主体 ---------- */
   .app-body { flex: 1; display: flex; min-height: 0; }
@@ -8524,10 +8482,7 @@
 
 <header>
   <h1>行为脚本管理\Sh1>
-  <span class="subtitle">绑定到动画组件后在预览中运行\Sspan>
   <div class="spacer">\Sdiv>
-  <span id="saveStatus">\Sspan>
-  <button class="btn ghost" id="backBtn" title="返回 IDE">← 返回 IDE\Sbutton>
 \Sheader>
 
 <div class="app-body">
@@ -8588,12 +8543,14 @@
   function saveAll() {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(project));
     const el = $('saveStatus');
+    if (!el) return;
     el.textContent = '已保存 · 改动自动保存到工程文件';
     el.classList.remove('dirty');
   }
 
   function markDirty() {
     const el = $('saveStatus');
+    if (!el) return;
     el.textContent = '● 有未保存的改动';
     el.classList.add('dirty');
   }
@@ -8628,6 +8585,7 @@
   }
   function toast(msg) {
     const el = $('saveStatus');
+    if (!el) return;
     el.textContent = msg;
     el.classList.remove('dirty');
     setTimeout(() => { if (el.textContent === msg) { el.textContent = project ? '' : ''; } }, 2500);
@@ -8741,20 +8699,17 @@
     toast('脚本已删除');
   });
 
-  $('backBtn').addEventListener('click', () => { window.parent.closeTool ? window.parent.closeTool() : (location.href = 'index.html'); });
 
   /* ---------------- 启动 ---------------- */
   (async () => {
     if (!loadProject()) {
       $('smList').innerHTML = '<div class="sm-empty">未找到工程数据，请先在 IDE 中打开工程\Sdiv>';
       $('smCode').placeholder = '// 未找到工程数据…';
-      $('saveStatus').textContent = '未连接工程';
       return;
     }
     await loadBuiltinScripts();
     renderList();
     if (scripts().length) select(scripts()[0].id);
-    $('saveStatus').textContent = '已就绪 · 改动自动保存到工程文件';
   })();
 })();
 \Sscript>
@@ -8819,8 +8774,6 @@
   .btn.ghost:hover { border-color: var(--border-hover); color: var(--text-primary); }
   .btn.danger { background: linear-gradient(135deg, var(--danger), #d94f6f); box-shadow: 0 2px 8px rgba(255,107,138,0.2); }
   .btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
-  #saveStatus { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
-  #saveStatus.dirty { color: var(--warning); }
 
   /* ---------- 主体 ---------- */
   .app-body { flex: 1; display: flex; min-height: 0; }
@@ -8909,10 +8862,7 @@
 
 <header>
   <h1>任务\Sh1>
-  <span class="subtitle">任务链编辑：条件、奖励、对话\Sspan>
   <div class="spacer">\Sdiv>
-  <span id="saveStatus">\Sspan>
-  <button class="btn ghost" id="backBtn" title="返回 IDE">← 返回 IDE\Sbutton>
 \Sheader>
 
 <div class="app-body">
@@ -9018,11 +8968,11 @@
     } catch (e) { console.warn('读取工程失败', e); }
     return false;
   }
-  function persist() { localStorage.setItem(STORAGE_KEY, JSON.stringify(project)); const el = $('saveStatus'); el.textContent = '已保存 · 改动自动写回工程'; el.classList.remove('dirty'); }
-  function markDirty() { const el = $('saveStatus'); el.textContent = '● 有未保存的改动'; el.classList.add('dirty'); }
+  function persist() { localStorage.setItem(STORAGE_KEY, JSON.stringify(project)); const el = $('saveStatus'); if (!el) return; el.textContent = '已保存 · 改动自动写回工程'; el.classList.remove('dirty'); }
+  function markDirty() { const el = $('saveStatus'); if (!el) return; el.textContent = '● 有未保存的改动'; el.classList.add('dirty'); }
   let saveTimer = null;
   function autoSave() { markDirty(); clearTimeout(saveTimer); saveTimer = setTimeout(persist, 500); }
-  function toast(msg) { const el = $('saveStatus'); el.textContent = msg; el.classList.remove('dirty'); }
+  function toast(msg) { const el = $('saveStatus'); if (!el) return; el.textContent = msg; el.classList.remove('dirty'); }
 
   function uid() { return 'tk_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
   function escapeHTML(s) { return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); }
@@ -9130,13 +9080,11 @@
   });
   $('btnSave').addEventListener('click', () => { clearTimeout(saveTimer); persist(); toast('已保存 ' + tasks().length + ' 个任务'); });
   document.addEventListener('keydown', e => { if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); clearTimeout(saveTimer); persist(); toast('已保存全部任务'); } });
-  $('backBtn').addEventListener('click', () => { window.parent.closeTool ? window.parent.closeTool() : (location.href = 'index.html'); });
 
   if (!loadProject()) {
     $('tkList').innerHTML = '<div class="tk-empty-side">未找到工程数据<br>请先在 IDE 中打开工程\Sdiv>';
-    $('saveStatus').textContent = '未连接工程';
     $('btnAddTask').style.pointerEvents = 'none'; $('btnAddTask').style.opacity = '0.4';
-  } else { renderList(); fillForm(); $('saveStatus').textContent = '已就绪 · 改动自动写回工程'; }
+  } else { renderList(); fillForm(); }
 })();
 \Sscript>
 \Sbody>
@@ -9248,9 +9196,7 @@
 
 <header>
   <h1>手机\Sh1>
-  <span class="subtitle">真机扫码预览\Sspan>
   <div class="spacer">\Sdiv>
-  <button class="btn ghost" id="backBtn" title="返回 IDE">← 返回 IDE\Sbutton>
 \Sheader>
 
 <div class="app-body">
@@ -9378,7 +9324,6 @@
   $('btnRefresh').addEventListener('click', renderQr);
   $('btnOpen').addEventListener('click', () => { window.open($('urlText').textContent, '_blank'); });
   $('targetSel').addEventListener('change', renderQr);
-  $('backBtn').addEventListener('click', () => { window.parent.closeTool ? window.parent.closeTool() : (location.href = 'index.html'); });
 
   (async function init() {
     const hasProj = loadProject();
