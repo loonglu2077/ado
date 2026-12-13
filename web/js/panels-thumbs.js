@@ -16,7 +16,6 @@ Object.assign(Panels, {
         <div class="sc-thumb"><canvas data-scene="${s.id}"></canvas></div>
         <div class="sc-name">${escapeHTML(s.name)}${s.isStart ? ' ★' : ''}</div>`;
       card.addEventListener('click', () => Toolbar.switchScene(s.id));
-      card.addEventListener('dblclick', () => Preview.open(s.id));
 
       // 拖拽交换场景顺序（2 列网格，按水平中点判定插入前/后）
       card.addEventListener('dragstart', e => {
