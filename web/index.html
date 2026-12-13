@@ -8002,7 +8002,7 @@
 
   /* ---------- 主体 ---------- */
   .app-body { flex: 1; overflow-y: auto; min-height: 0; padding: 16px 20px; }
-  .layout { display: grid; grid-template-columns: minmax(0,1fr) 340px; gap: 14px; max-width: 1080px; margin: 0 auto; align-items: start; }
+  .layout { display: grid; grid-template-columns: minmax(0,1fr) 340px; gap: 14px; max-width: 1080px; margin: 0; align-items: start; }
   @media (max-width: 960px) { header .subtitle { display: none; } }
   @media (max-width: 860px) { .layout { grid-template-columns: 1fr; } }
 
@@ -8073,6 +8073,31 @@
   .cheat-row code { min-width: 44px; text-align: center; font-family: 'Consolas',monospace; font-size: 11px; color: var(--accent-hover); background: rgba(99,140,255,0.1); padding: 1px 5px; border-radius: 3px; }
   .cheat-row span { color: var(--text-secondary); font-size: 11px; line-height: 1.5; }
   .cheat-fns { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--border); color: var(--text-muted); font-size: 10px; line-height: 1.6; }
+  /* 对战舞台 */
+  .battle-stage { display: grid; grid-template-columns: 1fr auto 1fr; gap: 10px; align-items: stretch; margin-bottom: 12px; }
+  .unit-card { position: relative; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg-card); padding: 10px 12px; transition: var(--transition); }
+  .unit-card.enemy { border-color: rgba(255,107,138,0.3); }
+  .unit-card.attacking { border-color: var(--border-hover); box-shadow: 0 0 0 2px var(--accent-glow); transform: translateY(-2px); }
+  .unit-card.enemy.attacking { border-color: var(--danger); box-shadow: 0 0 0 2px rgba(255,107,138,0.2); }
+  .unit-card.dead { opacity: 0.45; filter: grayscale(0.8); }
+  .uc-name { font-size: 12px; font-weight: 700; display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .uc-name small { color: var(--text-muted); font-weight: 400; font-size: 10px; }
+  .uc-name small b { color: var(--accent-hover); font-family: 'Consolas',monospace; }
+  .uc-hp { height: 8px; background: rgba(255,255,255,0.06); border-radius: 4px; overflow: hidden; }
+  .uc-hp-bar { height: 100%; width: 100%; background: linear-gradient(90deg, #4ecdc4, #638cff); border-radius: 4px; transition: width 0.45s cubic-bezier(0.4,0,0.2,1); }
+  .unit-card.low .uc-hp-bar { background: linear-gradient(90deg, #ffd166, #ff6b8a); }
+  .unit-card.dead .uc-hp-bar { background: var(--text-muted); }
+  .uc-hp-text { margin-top: 5px; font-size: 10px; color: var(--text-secondary); font-family: 'Consolas',monospace; text-align: right; }
+  .vs { align-self: center; font-size: 13px; font-weight: 800; color: var(--text-muted); letter-spacing: 1px; }
+  .sim-actions { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .sim-status { color: var(--text-muted); font-size: 10px; }
+  .dmg-float { position: absolute; left: 50%; top: -4px; font-family: 'Consolas',monospace; font-size: 15px; font-weight: 800; color: var(--warning); text-shadow: 0 2px 8px rgba(0,0,0,0.65); pointer-events: none; white-space: nowrap; animation: dmgFloat 1.05s ease-out forwards; z-index: 5; }
+  .dmg-float.crit { font-size: 19px; color: var(--danger); }
+  @keyframes dmgFloat {
+    0% { opacity: 0; transform: translate(-50%, 8px) scale(0.8); }
+    18% { opacity: 1; transform: translate(-50%, 0) scale(1.12); }
+    100% { opacity: 0; transform: translate(-50%, -36px) scale(1); }
+  }
 
   /* 保存状态 */
   .save-status { color: var(--success); font-size: 11px; white-space: nowrap; }
@@ -8080,7 +8105,7 @@
   .save-status:empty { display: none; }
 
   .foot {
-    max-width: 1080px; margin: 14px auto 0; display: flex; align-items: center; gap: 10px;
+    max-width: 1080px; margin: 14px 0 0; display: flex; align-items: center; gap: 10px;
     padding-top: 14px; border-top: 1px solid var(--border);
   }
   .foot .spacer { flex: 1; }
@@ -8197,12 +8222,30 @@
     \C 右：结算模拟器 -->
     <div class="col-right">
       <div class="card">
-        <div class="card-title"><span class="ico">🧮\Sspan>伤害结算模拟器<span class="tag">实时试算\Sspan>\Sdiv>
+        <div class="card-title"><span class="ico">⚔️\Sspan>战斗模拟<span class="tag">演示 + 实时试算\Sspan>\Sdiv>
         <div class="sim-inputs">
           <div class="field"><label>攻击 atk\Slabel><input type="number" id="sAtk" value="200">\Sdiv>
           <div class="field"><label>防御 def\Slabel><input type="number" id="sDef" value="80">\Sdiv>
           <div class="field"><label>倍率 mult\Slabel><input type="number" id="sMult" value="1.8" step="0.1">\Sdiv>
           <div class="field"><label>等级 lv\Slabel><input type="number" id="sLv" value="10">\Sdiv>
+        \Sdiv>
+        <div class="battle-stage">
+          <div class="unit-card" id="ucAlly">
+            <div class="uc-name"><span>我方\Sspan><small>攻 <b class="uvAtk">200</b> · 防 <b class="uvDef">80</b></small>\Sdiv>
+            <div class="uc-hp"><div class="uc-hp-bar">\Sdiv>\Sdiv>
+            <div class="uc-hp-text">1000 / 1000\Sdiv>
+          \Sdiv>
+          <div class="vs">VS\Sdiv>
+          <div class="unit-card enemy" id="ucEnemy">
+            <div class="uc-name"><span>敌方\Sspan><small>攻 <b class="uvAtk">200</b> · 防 <b class="uvDef">80</b></small>\Sdiv>
+            <div class="uc-hp"><div class="uc-hp-bar">\Sdiv>\Sdiv>
+            <div class="uc-hp-text">1000 / 1000\Sdiv>
+          \Sdiv>
+        \Sdiv>
+        <div class="sim-actions">
+          <button class="btn" id="btnSimBattle">⚔ 演示对战\Sbutton>
+          <button class="btn ghost" id="btnSimReset">重置\Sbutton>
+          <span class="sim-status" id="simStatus">\Sspan>
         \Sdiv>
         <div class="sim-result" id="simResult">\Sdiv>
         <div class="sim-note">
@@ -8318,6 +8361,7 @@
 
   /* ---------------- 模拟器 ---------------- */
   function runSim() {
+    ucSync();
     const b = battle();
     const vars = { atk: num($('sAtk').value), def: b.defEnabled ? num($('sDef').value) : 0, mult: num($('sMult').value), lv: num($('sLv').value) };
     $('simFormula').textContent = b.damageFormula || '（空）';
@@ -8360,6 +8404,73 @@
   });
 
   $('btnSave').addEventListener('click', () => { clearTimeout(saveTimer); persist(); toast('战斗规则已保存'); });
+  /* ---------------- 对战演示 ---------------- */
+  const SIM_HP = 1000;
+  let hpAlly = SIM_HP, hpEnemy = SIM_HP, simBusy = false;
+  function ucSync() {
+    const atk = num($('sAtk').value), def = num($('sDef').value);
+    document.querySelectorAll('.uvAtk').forEach(el => { el.textContent = atk; });
+    document.querySelectorAll('.uvDef').forEach(el => { el.textContent = def; });
+    ucHp('ucAlly', hpAlly); ucHp('ucEnemy', hpEnemy);
+  }
+  function ucHp(id, hp) {
+    const el = $(id); if (!el) return;
+    const pct = Math.max(0, Math.min(100, hp / SIM_HP * 100));
+    el.querySelector('.uc-hp-bar').style.width = pct + '%';
+    el.classList.toggle('low', pct > 0 && pct <= 30);
+    el.classList.toggle('dead', pct <= 0);
+    el.querySelector('.uc-hp-text').textContent = Math.max(0, Math.round(hp)) + ' / ' + SIM_HP;
+  }
+  function simReset() {
+    hpAlly = SIM_HP; hpEnemy = SIM_HP;
+    $('simStatus').textContent = '';
+    ucSync();
+  }
+  function dmgFloat(id, val, crit) {
+    const f = document.createElement('div');
+    f.className = 'dmg-float' + (crit ? ' crit' : '');
+    f.textContent = (crit ? '暴击 ' : '-') + Math.round(val);
+    $(id).appendChild(f);
+    setTimeout(() => f.remove(), 1100);
+  }
+  function simStrike(attId, defId) {
+    const b = battle();
+    const vars = { atk: num($('sAtk').value), def: b.defEnabled ? num($('sDef').value) : 0, mult: num($('sMult').value), lv: num($('sLv').value) };
+    let dmg;
+    try { dmg = evalFormula(b.damageFormula || '0', vars); } catch (e) { $('simStatus').textContent = '公式解析失败：' + e.message; return false; }
+    dmg = Math.max(dmg, b.minDamage);
+    dmg *= 1 + (Math.random() * 2 - 1) * (b.variance || 0) / 100;
+    const isCrit = Math.random() * 100 < (b.critRate || 0);
+    if (isCrit) dmg *= (b.critDamage || 100) / 100;
+    dmg = Math.round(dmg);
+    const a = $(attId);
+    a.classList.remove('attacking'); void a.offsetWidth; a.classList.add('attacking');
+    dmgFloat(defId, dmg, isCrit);
+    if (defId === 'ucEnemy') hpEnemy = Math.max(0, hpEnemy - dmg); else hpAlly = Math.max(0, hpAlly - dmg);
+    ucHp(defId, defId === 'ucEnemy' ? hpEnemy : hpAlly);
+    return true;
+  }
+  function simRun() {
+    if (simBusy) return;
+    if (hpAlly <= 0 || hpEnemy <= 0) simReset();
+    simBusy = true;
+    $('simStatus').textContent = '对战进行中…';
+    let round = 0;
+    const step = () => {
+      if (hpAlly <= 0 || hpEnemy <= 0 || round >= 5) {
+        simBusy = false;
+        $('simStatus').textContent = hpEnemy <= 0 ? '🎉 敌方倒下！' : (hpAlly <= 0 ? '💀 我方倒下…' : '演示结束（5 回合上限）');
+        return;
+      }
+      round += 1;
+      const ok = simStrike(round % 2 === 1 ? 'ucAlly' : 'ucEnemy', round % 2 === 1 ? 'ucEnemy' : 'ucAlly');
+      if (!ok) { simBusy = false; return; }
+      setTimeout(step, 750);
+    };
+    step();
+  }
+  $('btnSimBattle').addEventListener('click', simRun);
+  $('btnSimReset').addEventListener('click', simReset);
   document.addEventListener('keydown', e => {
     if (e.key === 's' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); clearTimeout(saveTimer); persist(); toast('战斗规则已保存'); }
   });
