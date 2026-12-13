@@ -22,7 +22,7 @@ const Panels = {
 
   /* ================= 组件库 ================= */
   renderComponents() {
-    const root = document.getElementById('page-components');
+    const root = document.getElementById('compList');
     root.innerHTML = '';
     WIDGET_CATS.forEach(cat => {
       const items = Object.entries(WIDGET_DEFS).filter(([, d]) => d.cat === cat.key);

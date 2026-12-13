@@ -225,7 +225,7 @@ input, select { font-family: inherit; color: var(--text); }
 .lp-gear { margin-left: auto; background: none; border: none; color: var(--text-faint); cursor: pointer; padding: 6px; }
 .lp-gear:hover { color: var(--text); }
 
-.lp-body { flex: 1 1 55%; overflow-y: auto; min-height: 0; }
+.lp-body { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
 .lp-page { display: none; padding: 6px 8px; }
 .lp-page.active { display: block; }
 
@@ -323,11 +323,9 @@ input, select { font-family: inherit; color: var(--text); }
 .prefab-item .del { margin-left: auto; background: none; border: none; color: var(--text-faint); cursor: pointer; }
 .prefab-item .del:hover { color: #f66; }
 
-/* 层级面板 */
+/* 层级面板（并入组件页，位于组件分类之后） */
 .lp-hierarchy {
-  flex: 1 1 45%;
-  min-height: 120px;
-  display: flex; flex-direction: column;
+  margin-top: 8px;
   border-top: 1px solid var(--border);
   background: var(--bg-panel2);
 }
@@ -338,7 +336,7 @@ input, select { font-family: inherit; color: var(--text); }
   border-bottom: 1px solid var(--border-soft);
   flex: 0 0 auto;
 }
-.hier-list { flex: 1 1 auto; overflow-y: auto; padding: 4px 0; }
+.hier-list { padding: 4px 0; }
 .hier-item {
   display: flex; align-items: center; gap: 7px;
   padding: 5px 10px;

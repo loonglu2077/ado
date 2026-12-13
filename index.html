@@ -153,7 +153,13 @@
       </div>
 
       <div class="lp-body">
-        <div class="lp-page active" id="page-components"></div>
+        <div class="lp-page active" id="page-components">
+          <div id="compList"></div>
+          <div class="lp-hierarchy">
+            <div class="hier-title">层级（上=底层 下=顶层）</div>
+            <div id="hierList" class="hier-list"></div>
+          </div>
+        </div>
         <div class="lp-page" id="page-assets">
           <div class="assets-toolbar">
             <button class="mini-btn" id="btnUploadAsset">＋ 导入资源</button>
@@ -167,11 +173,6 @@
           </div>
           <div id="prefabList" class="prefab-list"></div>
         </div>
-      </div>
-
-      <div class="lp-hierarchy">
-        <div class="hier-title">层级（上=底层 下=顶层）</div>
-        <div id="hierList" class="hier-list"></div>
       </div>
     </aside>
 
