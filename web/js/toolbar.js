@@ -279,25 +279,21 @@ const Toolbar = {
    * 构建游戏运行包 HTML：PIXI 渲染运行时（与 IDE 预览完全一致），内嵌样式 + 引擎层 + 预览运行时 + 工程数据。
    * opt.project    ：内嵌的工程数据（缺省用当前工程；传资源外置副本则产物体积大幅缩小）
    * opt.inlinePixi ：true 内联 pixi.min.js（单文件产物）；false 引用同目录 pixi.min.js（ZIP 产物）
+   *
+   * 运行时脚本清单来自 web/runtime.json（唯一来源，shell.py 的脚手架也从它读）。
+   * 别在这里写死数组：写死就会出现「IDE 预览正常但导出的工程白屏」。
    */
   async buildGameHtml(cfg, opt = {}) {
     const V = 'v=' + Date.now();
     // 内联脚本防提前闭合：源码里的字面 </script 转义（字符串/正则中语义等价）
     const safe = s => s.split('</script').join('<\\/script');
-    const RUNTIME = [
-      'js/widgets-data.js',        // WIDGET_DEMO 演示数据
-      'js/richtext-markup.js',     // bbToMarkup / parseMarkup
-      'js/pathfind.js',            // A* 寻路
-      'js/render-kit.js',          // canvas 纹理/文本工具
-      'js/pixi-render.js',         // PIXI 渲染引擎（IDE 舞台/预览共用）
-      'js/preview.js',             // 运行生命周期
-      'js/preview-interactions.js',// 按钮/页签/滑块等交互
-      'js/preview-fx.js',          // 挂机演示/寻路特效
-    ];
-    const [css, pixiSrc, ...runtimeSrcs] = await Promise.all([
+    // 清单缓存 5 秒：同一次「编译」里可能连打多份产物，避免重复拉取
+    const manifest = await this.loadRuntimeManifest();
+    const [css, bootSrc, pixiSrc, ...runtimeSrcs] = await Promise.all([
       fetch('css/style.css?' + V).then(r => r.text()),
+      fetch(manifest.boot + '?' + V).then(r => r.text()),
       opt.inlinePixi ? fetch('vendor/pixi.min.js').then(r => r.text()) : Promise.resolve(''),
-      ...RUNTIME.map(f => fetch(f + '?' + V).then(r => r.text())),
+      ...manifest.files.map(f => fetch(f + '?' + V).then(r => r.text())),
     ]);
     const project = JSON.parse(JSON.stringify(opt.project || State.project));
     project.name = cfg.name;
@@ -307,6 +303,11 @@ const Toolbar = {
     const pixiTag = opt.inlinePixi
       ? `<script>\n${safe(pixiSrc)}\n<\/script>`
       : '<script src="pixi.min.js"><\/script>';
+    // 最小环境里的 State 要先有工程数据，其余函数原样内联
+    const bootTag = bootSrc.replace(
+      'const State = { project: null };',
+      `const State = { project: ${projectJSON} };`
+    );
     return `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -331,18 +332,7 @@ body { overflow: hidden; }
 <div id="toast" class="toast hidden"></div>
 ${pixiTag}
 <script>
-/* ---- 运行时最小环境（State 与工具函数） ---- */
-const State = { project: ${projectJSON} };
-function sceneByName(name) { return State.project.scenes.find(s => s.name === name) || null; }
-function startScene() { return State.project.scenes.find(s => s.isStart) || State.project.scenes[0]; }
-let __toastTimer = null;
-function toast(msg, ms) {
-  const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.classList.remove('hidden');
-  clearTimeout(__toastTimer);
-  __toastTimer = setTimeout(() => el.classList.add('hidden'), ms || 1800);
-}
+${safe(bootTag)}
 <\/script>
 ${runtimeSrcs.map(src => `<script>\n${safe(src)}\n<\/script>`).join('\n')}
 <script>
@@ -365,6 +355,25 @@ loadExternalScripts().then(() => {
 <\/script>
 </body>
 </html>`;
+  },
+
+  /** 运行时清单（web/runtime.json）。缓存 5 秒，避免一次编译里重复请求。 */
+  _runtimeManifest: null,
+  _runtimeManifestAt: 0,
+  async loadRuntimeManifest() {
+    const now = Date.now();
+    if (this._runtimeManifest && now - this._runtimeManifestAt < 5000) {
+      return this._runtimeManifest;
+    }
+    const r = await fetch('runtime.json?v=' + now);
+    if (!r.ok) throw new Error('读取运行时清单失败：' + r.status);
+    const data = await r.json();
+    if (!data.boot || !Array.isArray(data.files) || !data.files.length) {
+      throw new Error('runtime.json 格式不对：需要 boot 与非空 files');
+    }
+    this._runtimeManifest = data;
+    this._runtimeManifestAt = now;
+    return data;
   },
 
   bindPack() {

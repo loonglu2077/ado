@@ -49,6 +49,15 @@ from urllib.error import URLError
 from urllib.parse import unquote, urlparse
 from urllib.request import Request, urlopen
 
+# runtime_manifest 与 shell.py 同目录。用 spec_from_file_location 加载 shell 时
+# （tests/test_shell.py 就是这么做的）sys.path 里没有仓库根，普通 import 会
+# ModuleNotFoundError。先把这个目录补进 sys.path 再导入。
+_HERE = str(Path(__file__).resolve().parent)
+if _HERE not in sys.path:
+    sys.path.insert(0, _HERE)
+
+import runtime_manifest
+
 # ---------------------------------------------------------------- 路径与常量
 
 def _resource_dir() -> Path:
@@ -149,7 +158,15 @@ PROJECT_API_RE = re.compile(r"^/api/projects/([^/]+)$")
 # ---------------------------------------------------------------- 脚手架产物
 
 def game_index_html() -> str:
-    """游戏运行入口模板。行尾固定 LF，产物逐字节稳定（便于比对与增量同步）。"""
+    """游戏运行入口模板。行尾固定 LF，产物逐字节稳定（便于比对与增量同步）。
+
+    运行时脚本清单与最小环境不写死在这里，而是从 web/runtime.json 与
+    web/js/runtime-boot.js 读取——它们同时被 IDE 的打包逻辑使用，
+    写死会导致「IDE 预览正常但导出的工程白屏」这类极难查的问题。
+    """
+    runtime_dir = _resource_dir()
+    boot = (runtime_dir / runtime_manifest.load(runtime_dir)["boot"]).read_text(encoding="utf-8")
+    scripts = runtime_manifest.script_tags(runtime_dir, prefix="../../")
     return """<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -177,28 +194,10 @@ html, body { height: 100%; overflow: hidden; margin: 0; background: #000; }
 </div>
 <div id="toast" class="toast hidden"></div>
 <script>
-/* ---- 运行时最小环境（State 与工具函数） ---- */
-const State = { project: null };
-function sceneByName(name) { return State.project.scenes.find(s => s.name === name) || null; }
-function startScene() { return State.project.scenes.find(s => s.isStart) || State.project.scenes[0]; }
-let __toastTimer = null;
-function toast(msg, ms) {
-  const el = document.getElementById('toast');
-  el.textContent = msg;
-  el.classList.remove('hidden');
-  clearTimeout(__toastTimer);
-  __toastTimer = setTimeout(() => el.classList.add('hidden'), ms || 1800);
-}
+__RUNTIME_BOOT__
 </script>
 <script src="../../vendor/pixi.min.js"></script>
-<script src="../../js/widgets-data.js"></script>
-<script src="../../js/richtext-markup.js"></script>
-<script src="../../js/pathfind.js"></script>
-<script src="../../js/render-kit.js"></script>
-<script src="../../js/pixi-render.js"></script>
-<script src="../../js/preview.js"></script>
-<script src="../../js/preview-interactions.js"></script>
-<script src="../../js/preview-fx.js"></script>
+__RUNTIME_SCRIPTS__
 <script>
 /* ---- 启动：拉取最新工程数据，全屏运行 ---- */
 fetch('project.json?t=' + Date.now())
@@ -213,7 +212,7 @@ fetch('project.json?t=' + Date.now())
   .catch(e => { document.title = '加载失败'; toast('工程数据加载失败：' + e.message, 5000); });
 </script>
 </body>
-</html>"""
+</html>""".replace("__RUNTIME_BOOT__", boot).replace("__RUNTIME_SCRIPTS__", scripts)
 
 
 def write_text_lf(path: Path, text: str) -> None:

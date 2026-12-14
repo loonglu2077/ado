@@ -1,0 +1,15 @@
+{
+  "_comment": "游戏运行包（导出的 index.html / ZIP 产物）需要按顺序加载的脚本。这是唯一来源：shell.py 的 game_index_html()、web/js/toolbar.js 的打包逻辑都从这里读。新增运行时要用的 js 只改这一处。",
+  "_comment_boot": "boot 是运行时最小环境（State / sceneByName / startScene / toast）。它只在产物里出现，IDE 的 index.html 不加载它——那边由 state.js 提供同名实现，同时加载会重复声明 const State。",
+  "boot": "js/runtime-boot.js",
+  "files": [
+    "js/widgets-data.js",
+    "js/richtext-markup.js",
+    "js/pathfind.js",
+    "js/render-kit.js",
+    "js/pixi-render.js",
+    "js/preview.js",
+    "js/preview-interactions.js",
+    "js/preview-fx.js"
+  ]
+}

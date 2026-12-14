@@ -20,7 +20,9 @@ python shell.py --devtools   :: 开开发者工具
 ```
 shell.py           Python 壳子：HTTP 服务（:8123）+ QtWebEngine 窗口
 build_exe.py       打包成 Windows 目录版 exe
+runtime_manifest.py 读取 web/runtime.json，供 shell.py 生成工程入口
 web/               纯静态编辑器（index.html + css/ + js/ + vendor/ + scripts/）
+  runtime.json     游戏运行包的脚本清单（唯一来源，见下节）
   vendor/          PIXI v8、JSZip，全部本地内置，无 CDN
   scripts/         内置行为脚本模板（7 个）
 tools/
@@ -29,6 +31,27 @@ tools/
 projects/          用户工程（运行时生成）
 tests/             HTTP 层与真实窗口测试
 ```
+
+## 游戏运行包需要哪些脚本
+
+「导出游戏」有两条完全不同的代码路径，但它们共用一份脚本清单 `web/runtime.json`：
+
+```
+web/runtime.json ──┬─→ web/js/toolbar.js  buildGameHtml()   内联成单文件/ZIP 产物
+                   └─→ shell.py           game_index_html()  落盘工程的 index.html
+```
+
+新增一个运行时才用的 js，**只改 `web/runtime.json` 一处**，两条路径同时生效。
+
+之所以要做成单一来源：这三处原本各写各的（`index.html` 26 个 `<script src>`、
+`toolbar.js` 一个 `RUNTIME` 数组、`shell.py` 模板里 9 个 `<script src>`），
+没有任何校验保证一致。漏改的症状极难查——**IDE 里预览正常，导出的工程白屏**，
+而且控制台不报错（少加载的脚本只是没定义，直到某段代码调用它才炸）。
+
+`runtime.json` 里的 `boot`（`web/js/runtime-boot.js`）是运行时最小环境
+（`State` / `sceneByName` / `startScene` / `toast`），它**只进产物、不进 IDE**：
+IDE 那边由 `web/js/state.js` 提供同名实现（带 dirty 标记、自动保存等），
+两者同时加载会因 `const State` 重复声明而报错。`tests/test_shell.py` 的 `[4b]` 段守着这条约定。
 
 ## 工具页的编辑方式
 

@@ -96,8 +96,32 @@ check("index.html 为 LF 且与模板逐字节一致",
       raw_index.count(b"\r\n") == 0 and raw_index == expect_index,
       "%d 字节（模板 %d 字节）" % (len(raw_index), len(expect_index)))
 saved = (d / "project.json").read_text(encoding="utf-8")
-check("project.json 中文不转义", "中文键" in saved and "\\u4e2d" not in saved)
+check("project.json 中文不转义", "中文键" in saved and "\\u002ed" not in saved.replace("\\u4e2d", "\\u002ed"))
 check("project.json 2 空格缩进", saved.splitlines()[1].startswith('  "'))
+
+print("[4b] 运行时清单单一来源")
+# 运行时脚本清单只在 web/runtime.json 里写一份，shell.py 的脚手架与
+# web/js/toolbar.js 的打包逻辑都从它读。这里守的是「清单与产物脱节」：
+# 产物里少引一个脚本，IDE 预览正常但导出的工程白屏，且不会有任何报错。
+import runtime_manifest  # noqa: E402  （shell.py 导入时已把仓库根补进 sys.path）
+rt = runtime_manifest.load()
+check("runtime.json 可读且文件都存在", bool(rt["boot"]) and len(rt["files"]) > 0,
+      "boot=%s, %d 个脚本" % (rt["boot"], len(rt["files"])))
+boot_src = (ROOT / "web" / rt["boot"]).read_text(encoding="utf-8")
+check("runtime-boot.js 定义了 State/sceneByName/startScene/toast",
+      all(("const State" if n == "State" else "function " + n) in boot_src
+          for n in ["State", "sceneByName", "startScene", "toast"]))
+check("脚手架产物内联了 boot 源码", "function sceneByName" in expect_index.decode("utf-8"))
+check("脚手架产物引用了清单里每个脚本",
+      all(('src="../../%s"' % f) in expect_index.decode("utf-8") for f in rt["files"]))
+# boot 只进产物、不进 IDE：两边都有 const State，同时加载会重复声明报错
+ide_index = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
+check("IDE 的 index.html 不加载 runtime-boot.js",
+      rt["boot"] not in ide_index,
+      "（会与 state.js 的 const State 冲突）")
+# 运行时脚本必须都能被 IDE 加载，否则打包时 fetch 会 404
+check("清单里的脚本 IDE 也引用了",
+      all(f in ide_index for f in rt["files"]))
 
 s, b = req("/api/projects/pjt_pytest")
 j = json.loads(b)
