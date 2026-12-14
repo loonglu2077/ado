@@ -117,7 +117,18 @@ user_js.write_text("// 我改过的脚本", encoding="utf-8")
 req("/api/projects/pjt_pytest", "PUT", json.dumps(proj, ensure_ascii=False).encode("utf-8"))
 check("用户脚本不被覆盖", user_js.read_text(encoding="utf-8") == "// 我改过的脚本")
 
-print("[5] 错误处理")
+print("[5] 工具页源文件与内嵌块一致")
+# 工具页只在 tools/toolpages/ 下编辑，再由 build_toolpages.py 注入 index.html。
+# 这里守的是「忘了跑 build」这个最常见的失误：改了源文件却没注入，
+# 编辑器里看到的还是旧页面，而且不会有任何报错。
+_spec = importlib.util.spec_from_file_location(
+    "build_toolpages", str(ROOT / "tools" / "build_toolpages.py")
+)
+_btp = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(_btp)
+check("tools/toolpages/ 与 index.html 内嵌块一致", _btp.do_check(verbose=False) == 0)
+
+print("[6] 错误处理")
 s, b = req("/api/projects/pjt_pytest", "PUT", b"{bad json")
 check("非法 JSON 报 400", s == 400, b[:60].decode("utf-8", "replace"))
 s, b = req("/api/projects/bad.id")

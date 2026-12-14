@@ -23,9 +23,43 @@ build_exe.py       打包成 Windows 目录版 exe
 web/               纯静态编辑器（index.html + css/ + js/ + vendor/ + scripts/）
   vendor/          PIXI v8、JSZip，全部本地内置，无 CDN
   scripts/         内置行为脚本模板（7 个）
+tools/
+  build_toolpages.py   工具页注入脚本
+  toolpages/           11 个工具页的源文件（在这里编辑）
 projects/          用户工程（运行时生成）
 tests/             HTTP 层与真实窗口测试
 ```
+
+## 工具页的编辑方式
+
+编辑器有 11 个内置工具页（序列帧切割、瓦片地图、变量管理、战斗管理、手机预览……）。
+它们**不是独立文件**，而是以 `<script type="text/plain">` 的形式内嵌在 `web/index.html` 里，
+运行时由 `openTool()` 解码后写进 iframe 的 `srcdoc`。这样整个编辑器只有一个 HTML 文件，便于分发。
+
+代价是内嵌块**不能直接手改**：页面里的 `</` 被写成 `\S`、`<!--` 被写成 `\C`，
+手改极易漏转义，而且改错了不会报错，只会在运行时静默出问题。
+
+所以约定是：
+
+```
+tools/toolpages/<工具页 id>.html     ← 只在这里编辑，就是普通 HTML
+        ↓  python tools/build_toolpages.py --build
+web/index.html 里的内嵌块            ← 自动生成，不要手改
+```
+
+常用命令：
+
+```bat
+python tools\build_toolpages.py --check     :: 校验两边是否一致（不改文件）
+python tools\build_toolpages.py --build     :: 注入
+python tools\build_toolpages.py --extract   :: 反向拆出（接管/新增工具页时用）
+```
+
+`--build` 写回前会做「编码后解码 == 原文」的往返自检，任何一步不通过就整体中止，
+不会留下半成品。`tests/test_shell.py` 里也有一项断言守着两边一致，
+所以「改了源文件但忘了 build」会在测试里直接红掉。
+
+新增工具页需要先在 `index.html` 里手工加一个空块（骨架），再 `--extract` 出来编辑。
 
 ## 文档
 
@@ -34,7 +68,7 @@ tests/             HTTP 层与真实窗口测试
 ## 测试
 
 ```bat
-python tests\test_shell.py              :: HTTP 层 27 项断言
+python tests\test_shell.py              :: HTTP 层 28 项断言
 python tests\test_window.py write       :: 真实窗口写入探针
 python tests\test_window.py read        :: 再启动，验证跨进程持久化
 ```

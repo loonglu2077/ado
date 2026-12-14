@@ -1,0 +1,1296 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>节点补间动画编辑器</title>
+<script src="vendor/jszip.min.js"></script>
+<style>
+  :root {
+    --bg-primary: #0f0f1a; --bg-secondary: #1a1a2e; --bg-card: #1e1e36;
+    --border: rgba(255,255,255,0.06); --border-hover: rgba(99,140,255,0.4);
+    --accent: #638cff; --accent-glow: rgba(99,140,255,0.25); --accent-hover: #7da1ff;
+    --danger: #ff6b8a; --success: #4ecdc4; --warning: #ffd166;
+    --text-primary: #f0f0f5; --text-secondary: #a0a0b8; --text-muted: #6b6b82;
+    --radius: 10px; --radius-sm: 6px;
+    --shadow: 0 8px 32px rgba(0,0,0,0.35);
+    --transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", Roboto, sans-serif;
+    background: var(--bg-primary); color: var(--text-primary);
+    display: flex; flex-direction: column; overflow: hidden; font-size: 12px; user-select: none;
+  }
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.08); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.15); }
+  button { font-family: inherit; }
+  input[type="file"] { display: none; }
+  input::-webkit-inner-spin-button { opacity: 0.3; }
+
+  /* ---------- Header ---------- */
+  header {
+    padding: 10px 20px; background: linear-gradient(180deg, rgba(30,30,54,0.98), rgba(26,26,46,0.95));
+    border-bottom: 1px solid var(--border); z-index: 10;
+    display: flex; flex-direction: column; gap: 8px; flex-shrink: 0;
+    box-shadow: 0 1px 20px rgba(0,0,0,0.2);
+  }
+  .header-top { display: flex; align-items: center; gap: 12px; }
+  header h1 {
+    font-size: 15px; font-weight: 700; display: flex; align-items: center; gap: 10px;
+    letter-spacing: -0.3px; white-space: nowrap;
+  }
+  header h1::before {
+    content: ''; display: inline-block; width: 26px; height: 26px;
+    background: linear-gradient(135deg, var(--accent), #a78bfa);
+    border-radius: 7px; box-shadow: 0 2px 12px var(--accent-glow);
+  }
+  .btn {
+    background: linear-gradient(135deg, var(--accent), #5070e0); color: #fff; border: none;
+    padding: 6px 14px; border-radius: var(--radius-sm); cursor: pointer;
+    font-size: 12px; font-weight: 500; transition: var(--transition);
+    user-select: none; position: relative; overflow: hidden;
+    box-shadow: 0 2px 8px rgba(99,140,255,0.2); white-space: nowrap;
+  }
+  .btn::after {
+    content: ''; position: absolute; inset: 0;
+    background: linear-gradient(135deg, rgba(255,255,255,0.1), transparent);
+    opacity: 0; transition: opacity 0.2s;
+  }
+  .btn:hover::after { opacity: 1; }
+  .btn:hover { transform: translateY(-1px); box-shadow: 0 4px 16px rgba(99,140,255,0.35); }
+  .btn:active { transform: translateY(0); }
+  .btn:disabled { background: rgba(255,255,255,0.05); color: var(--text-muted); cursor: not-allowed; box-shadow: none; transform: none; }
+  .btn:disabled::after { display: none; }
+  .btn-secondary { background: rgba(255,255,255,0.06); border: 1px solid var(--border); box-shadow: none; }
+  .btn-secondary:hover { background: rgba(255,255,255,0.1); border-color: var(--border-hover); box-shadow: 0 2px 12px rgba(99,140,255,0.1); }
+  .btn-sm { padding: 4px 10px; font-size: 11px; }
+  .btn-danger { background: linear-gradient(135deg, var(--danger), #e0506e); box-shadow: 0 2px 8px rgba(255,107,138,0.2); }
+  .btn-danger:hover { box-shadow: 0 4px 16px rgba(255,107,138,0.35); }
+  .controls { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .control-group {
+    display: flex; align-items: center; gap: 5px;
+    background: rgba(255,255,255,0.03); border: 1px solid var(--border);
+    border-radius: var(--radius-sm); padding: 3px 8px; transition: var(--transition);
+  }
+  .control-group:focus-within { border-color: var(--border-hover); box-shadow: 0 0 0 3px var(--accent-glow); }
+  .control-group label { font-size: 11px; color: var(--text-muted); font-weight: 500; letter-spacing: 0.5px; white-space: nowrap; }
+  .control-group input[type="number"] {
+    width: 48px; padding: 3px 5px; border-radius: 4px; border: none; background: transparent;
+    color: var(--text-primary); font-size: 12px; font-weight: 500; outline: none; text-align: center;
+  }
+  .control-group select {
+    border: none; background: transparent; color: var(--text-primary); font-size: 12px; outline: none; cursor: pointer;
+  }
+  .control-group select option { background: var(--bg-card); }
+  .separator { width: 1px; height: 22px; background: var(--border); margin: 0 2px; flex-shrink: 0; }
+  .switch { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+  .switch input { display: none; }
+  .switch .track {
+    width: 28px; height: 16px; border-radius: 8px; background: rgba(255,255,255,0.1);
+    position: relative; transition: var(--transition); flex-shrink: 0;
+  }
+  .switch .track::after {
+    content: ''; position: absolute; top: 2px; left: 2px; width: 12px; height: 12px;
+    border-radius: 50%; background: var(--text-muted); transition: var(--transition);
+  }
+  .switch input:checked + .track { background: var(--accent); }
+  .switch input:checked + .track::after { left: 14px; background: #fff; }
+  .switch span { font-size: 11px; color: var(--text-secondary); }
+
+  /* ---------- Layout ---------- */
+  .app-body { flex: 1; display: flex; overflow: hidden; }
+  /* 画布 + 时间轴合并区 */
+  .editor-area { flex: 1; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+
+  /* ---------- Canvas ---------- */
+  .canvas-wrap { flex: 1; position: relative; overflow: hidden; background: #0b0b14; display: flex; min-height: 0; }
+  #stage { flex: 1; overflow: auto; display: flex; align-items: center; justify-content: center; position: relative; }
+  #stage::-webkit-scrollbar { width: 8px; height: 8px; }
+  .stage-inner { position: relative; }
+  #previewCanvas { display: block; image-rendering: pixelated; border-radius: 4px; box-shadow: 0 4px 24px rgba(0,0,0,0.5); }
+  .zoom-badge {
+    position: absolute; right: 12px; bottom: 10px; z-index: 5;
+    font-size: 11px; color: var(--text-secondary); font-family: 'Consolas', monospace;
+    background: rgba(26,26,46,0.85); border: 1px solid var(--border); padding: 3px 8px; border-radius: 10px;
+  }
+  .empty-state {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 10px; color: var(--text-muted); z-index: 2; pointer-events: none;
+  }
+  .empty-state .icon { font-size: 44px; opacity: .35; }
+  .empty-state .title { font-size: 15px; color: var(--text-secondary); font-weight: 600; }
+  .empty-state .hint { font-size: 11px; }
+
+  /* ---------- Timeline ---------- */
+  .timeline {
+    background: var(--bg-secondary); border-top: 1px solid var(--border); flex-shrink: 0;
+    display: flex; flex-direction: column; padding: 8px 12px 10px; gap: 6px;
+  }
+  .tl-playbar { display: flex; align-items: center; gap: 6px; }
+  .tl-btn {
+    width: 28px; height: 28px; border: 1px solid var(--border); background: rgba(255,255,255,0.04);
+    border-radius: var(--radius-sm); color: var(--text-secondary); cursor: pointer; font-size: 12px;
+    transition: var(--transition); display: flex; align-items: center; justify-content: center;
+  }
+  .tl-btn:hover:not(:disabled) { color: var(--accent); border-color: var(--border-hover); background: rgba(99,140,255,0.08); }
+  .tl-btn:disabled { opacity: .35; cursor: not-allowed; }
+  .tl-btn.playing { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .tl-info { font-size: 11px; color: var(--text-muted); font-family: 'Consolas', monospace; white-space: nowrap; }
+  .tl-frames { display: flex; gap: 3px; overflow-x: auto; padding: 2px 0 6px; min-height: 96px; }
+  .tl-frames::-webkit-scrollbar { height: 5px; }
+  .tl-frame {
+    flex-shrink: 0; width: 76px; position: relative; border-radius: var(--radius-sm);
+    border: 2px solid var(--border); background: var(--bg-card); cursor: pointer; padding: 3px;
+    display: flex; flex-direction: column; gap: 2px; transition: var(--transition);
+  }
+  .tl-frame:hover { border-color: var(--border-hover); }
+  .tl-frame.active { border-color: var(--accent); background: rgba(99,140,255,0.08); box-shadow: 0 0 0 3px var(--accent-glow); }
+  .tl-frame .thumb { position: relative; height: 52px; border-radius: 4px; overflow: hidden; background: #0d0d18; }
+  .tl-frame .thumb canvas { display: block; }
+  .tl-frame .fno {
+    position: absolute; top: 1px; left: 3px; font-size: 9px; font-weight: 700; color: rgba(255,255,255,0.55);
+    text-shadow: 0 1px 2px rgba(0,0,0,.8); pointer-events: none; z-index: 2;
+  }
+  .tl-frame.active .fno { color: var(--accent); }
+  .tl-frame .frm { position: absolute; top: 1px; right: 3px; width: 14px; height: 14px; background: var(--danger); color: #fff; border: none; border-radius: 50%; font-size: 10px; line-height: 14px; text-align: center; cursor: pointer; opacity: 0; transition: opacity .15s; z-index: 3; padding: 0; }
+  .tl-frame:hover .frm { opacity: 1; }
+  .tl-frame.dragging { opacity: 0.3; }
+  .tl-frame.drag-over { border-left: 3px solid var(--accent); }
+  .tl-total { font-size: 10px; color: var(--text-muted); font-family: 'Consolas', monospace; }
+
+  /* ---------- Props ---------- */
+  .props {
+    width: 264px; flex-shrink: 0; background: var(--bg-secondary); border-left: 1px solid var(--border);
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .props-head {
+    display: flex; align-items: center; justify-content: space-between; padding: 10px 14px;
+    border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .props-head h3 { font-size: 11px; font-weight: 600; color: var(--text-secondary); text-transform: uppercase; letter-spacing: 1px; }
+  .props-scroll { flex: 1; overflow-y: auto; padding: 12px 14px; }
+  .props-empty { color: var(--text-muted); font-size: 12px; text-align: center; padding: 40px 10px; }
+  .psec { margin-bottom: 14px; }
+  .psec-title {
+    font-size: 10px; color: var(--text-muted); text-transform: uppercase; letter-spacing: .8px;
+    margin-bottom: 6px; display: flex; align-items: center; gap: 6px;
+  }
+  .psec-title::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+  .prow { display: flex; align-items: center; justify-content: space-between; padding: 3px 0; gap: 8px; }
+  .pk { font-size: 11px; color: var(--text-muted); white-space: nowrap; }
+  .pv { font-size: 11px; color: var(--text-primary); font-family: 'Consolas', monospace; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pinput {
+    width: 64px; padding: 3px 6px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+    background: var(--bg-card); color: var(--text-primary); font-size: 11px; text-align: right;
+    font-family: 'Consolas', monospace; outline: none; transition: var(--transition);
+  }
+  .pinput:focus { border-color: var(--border-hover); box-shadow: 0 0 0 2px var(--accent-glow); }
+  .pinput.wide { width: 130px; text-align: left; font-family: inherit; }
+  .pcheck { display: flex; align-items: center; gap: 8px; }
+  .pcheck input { accent-color: var(--accent); cursor: pointer; }
+  .pacts { display: flex; gap: 6px; margin-top: 8px; }
+  .pact {
+    flex: 1; padding: 6px 4px; font-size: 11px; border-radius: var(--radius-sm);
+    border: 1px solid var(--border); background: var(--bg-card); color: var(--text-secondary);
+    cursor: pointer; transition: var(--transition); white-space: nowrap;
+  }
+  .pact:hover { background: rgba(99,140,255,0.1); color: var(--accent); border-color: var(--border-hover); }
+  .pact.danger:hover { background: var(--danger); color: #fff; border-color: var(--danger); }
+  .pslider { -webkit-appearance: none; appearance: none; width: 100%; height: 4px; border-radius: 2px; background: rgba(255,255,255,0.12); outline: none; cursor: pointer; margin-top: 4px; }
+  .pslider::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 13px; height: 13px; border-radius: 50%;
+    background: var(--accent); border: 2px solid var(--bg-primary); box-shadow: 0 0 0 1px var(--accent-glow);
+  }
+
+  /* ---------- Drop mask ---------- */
+  .drop-mask { position: fixed; inset: 0; background: rgba(15,15,26,0.9); display: none; align-items: center; justify-content: center; z-index: 100; }
+  .drop-mask.active { display: flex; }
+  .drop-mask-inner { border: 2px dashed var(--accent); border-radius: 16px; padding: 40px 56px; text-align: center; }
+  .drop-mask-inner .icon { font-size: 34px; margin-bottom: 10px; opacity: .6; }
+  .drop-mask-inner .text { font-size: 15px; color: var(--accent); font-weight: 500; }
+  .drop-mask-inner .sub { font-size: 11px; color: var(--text-muted); margin-top: 6px; }
+
+  /* ---------- Menus ---------- */
+  .dd-wrap { position: relative; }
+  .dd-menu {
+    display: none; position: absolute; top: calc(100% + 4px); left: 0; min-width: 180px;
+    background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius);
+    padding: 4px; z-index: 60; box-shadow: var(--shadow);
+  }
+  .dd-menu.right { left: auto; right: 0; }
+  .dd-menu.open { display: block; }
+  .dd-item {
+    display: block; width: 100%; text-align: left; padding: 7px 10px; border: none; background: none;
+    color: var(--text-secondary); font-size: 12px; cursor: pointer; border-radius: var(--radius-sm); transition: var(--transition);
+  }
+  .dd-item:hover { background: rgba(99,140,255,0.1); color: var(--text-primary); }
+  .dd-item.disabled { opacity: .4; cursor: not-allowed; }
+  .dd-sep { height: 1px; background: var(--border); margin: 4px 6px; }
+
+  /* ---------- Modal ---------- */
+  .modal { position: fixed; inset: 0; background: rgba(0,0,0,0.55); display: none; align-items: center; justify-content: center; z-index: 90; }
+  .modal.visible { display: flex; }
+  .modal-box { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 20px; width: 340px; box-shadow: var(--shadow); }
+  .modal-box h3 { font-size: 14px; margin-bottom: 14px; }
+  .form-row { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .form-row label { width: 70px; font-size: 12px; color: var(--text-muted); flex-shrink: 0; }
+  .form-row input, .form-row select {
+    flex: 1; padding: 6px 8px; border-radius: var(--radius-sm); border: 1px solid var(--border);
+    background: var(--bg-secondary); color: var(--text-primary); font-size: 12px; outline: none;
+  }
+  .form-row input:focus, .form-row select:focus { border-color: var(--border-hover); box-shadow: 0 0 0 2px var(--accent-glow); }
+  .form-row select option { background: var(--bg-card); }
+  .form-hint { font-size: 11px; color: var(--text-muted); margin: -4px 0 10px 78px; }
+  .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+</style>
+</head>
+<body>
+
+<!-- ============ 顶部栏 ============ -->
+<header>
+  <div class="header-top">
+    <h1>节点补间动画编辑器</h1>
+    <div class="separator"></div>
+    <div class="controls">
+      <div class="control-group">
+        <label>画布</label>
+        <select id="sizeSelect">
+          <option value="64">64×64</option>
+          <option value="128" selected>128×128</option>
+          <option value="256">256×256</option>
+          <option value="384">384×384</option>
+          <option value="512">512×512</option>
+          <option value="1024">1024×1024</option>
+          <option value="2048">2048×2048</option>
+        </select>
+      </div>
+      <div class="dd-wrap">
+        <button class="btn btn-secondary btn-sm" id="btnImport">📥 导入</button>
+        <div class="dd-menu" id="importMenu">
+          <button class="dd-item" id="btnImportFiles">选择图片文件（每张一帧）</button>
+          <button class="dd-item" id="btnImportFolder">选择文件夹（自动排序）</button>
+          <button class="dd-item" id="btnImportAssets">从工程资源导入</button>
+        </div>
+      </div>
+      <div class="dd-wrap">
+        <button class="btn btn-sm" id="btnExport">⬇ 导出</button>
+        <div class="dd-menu right" id="exportMenu">
+          <button class="dd-item" id="btnSaveProject">💾 保存到工程资源</button>
+          <div class="dd-sep"></div>
+          <button class="dd-item" id="btnExportZip">逐帧打包 ZIP</button>
+          <button class="dd-item" id="btnExportSheet">精灵表（横排拼接）</button>
+          <button class="dd-item" id="btnExportGif">导出 GIF</button>
+        </div>
+      </div>
+    </div>
+    <div class="separator"></div>
+    <div class="controls" style="margin-left:auto">
+      <span class="tl-info" id="headerInfo"></span>
+    </div>
+  </div>
+  <div class="controls">
+    <label class="switch"><input type="checkbox" id="onionToggle" checked><span class="track"></span><span>洋葱皮</span></label>
+    <div class="control-group"><label>前后帧</label>
+      <input type="number" id="onionCount" value="2" min="0" max="5" style="width:34px">
+    </div>
+    <label class="switch"><input type="checkbox" id="gridToggle"><span class="track"></span><span>网格</span></label>
+    <div class="control-group">
+      <select id="gridSize"><option value="8">8px</option><option value="16" selected>16px</option><option value="32">32px</option><option value="64">64px</option></select>
+    </div>
+    <label class="switch"><input type="checkbox" id="guideToggle" checked><span class="track"></span><span>参考线</span></label>
+    <div class="separator"></div>
+    <div class="control-group"><label>循环</label>
+      <select id="loopMode">
+        <option value="loop" selected>循环</option>
+        <option value="once">单次</option>
+        <option value="pingpong">乒乓</option>
+      </select>
+    </div>
+    <div class="control-group">
+      <label>帧速</label>
+      <input type="number" id="fpsInput" value="12" min="1" max="60" style="width:44px" title="固定帧速 fps"> <span style="font-size:10px;color:var(--text-muted)">fps</span>
+    </div>
+    <div class="control-group">
+      <label>播放</label>
+      <input type="number" id="playSpeed" value="1" min="0.25" max="4" step="0.25" style="width:44px" title="播放速度倍率">
+    </div>
+  </div>
+</header>
+
+<input type="file" id="fileInput" multiple accept="image/*" style="display:none">
+<input type="file" id="fileInputFolder" multiple accept="image/*" style="display:none" webkitdirectory>
+
+<!-- ============ 主体 ============ -->
+<div class="app-body">
+  <div class="editor-area">
+    <!-- 画布 -->
+    <div class="canvas-wrap">
+      <div id="stage">
+        <div class="empty-state" id="emptyState">
+          <div class="icon">🎞️</div>
+          <div class="title">节点补间动画编辑器</div>
+          <div class="hint">导入多张图片作为关键帧，支持偏移 / 缩放 / 旋转 / 补间插值</div>
+          <div class="hint" style="color:var(--text-muted)">可拖拽图片文件到此处</div>
+        </div>
+        <div class="stage-inner" id="stageInner" style="display:none">
+          <canvas id="previewCanvas"></canvas>
+        </div>
+      </div>
+      <div class="zoom-badge" id="zoomBadge">100%</div>
+    </div>
+
+    <!-- 时间轴（画布底部） -->
+    <div class="timeline">
+      <div class="tl-playbar">
+        <button class="tl-btn" id="btnFirst" title="首帧">⏮</button>
+        <button class="tl-btn" id="btnPrev" title="上一帧 [">◀</button>
+        <button class="tl-btn" id="btnPlay" title="播放/暂停（空格）">▶</button>
+        <button class="tl-btn" id="btnNext" title="下一帧 ]">▶|</button>
+        <button class="tl-btn" id="btnLast" title="末帧">⏭</button>
+        <span class="tl-info" id="tlInfo"></span>
+        <div class="separator"></div>
+        <span class="tl-total" id="tlTotal"></span>
+        <div style="flex:1"></div>
+        <button class="btn btn-secondary btn-sm" id="btnGenTween" title="在当前帧后插入补间帧">✨ 生成补间</button>
+        <button class="btn btn-secondary btn-sm" id="btnDuplicate">⧉ 复制帧</button>
+        <button class="btn btn-danger btn-sm" id="btnClearAll" style="display:none">清空</button>
+      </div>
+      <div class="tl-frames" id="tlFrames"></div>
+    </div>
+  </div>
+
+  <!-- 属性栏 -->
+  <div class="props">
+    <div class="props-head"><h3>属性</h3><span class="tl-total" id="propsFidx"></span></div>
+    <div class="props-scroll" id="propsBody">
+      <div class="props-empty">导入图片后选中帧查看 / 编辑属性</div>
+    </div>
+  </div>
+</div>
+
+<!-- 拖拽遮罩 -->
+<div class="drop-mask" id="dropMask">
+  <div class="drop-mask-inner">
+    <div class="icon">📥</div>
+    <div class="text">释放以导入帧</div>
+    <div class="sub">支持 PNG / JPG / GIF / WebP，按文件名自然排序</div>
+  </div>
+</div>
+
+<!-- 保存弹窗 -->
+<div class="modal" id="saveModal">
+  <div class="modal-box">
+    <h3>💾 保存到工程资源</h3>
+    <div class="form-row"><label>动画名</label><input type="text" id="saveName" placeholder="例如：角色攻击"></div>
+    <div class="form-row"><label>帧速</label><input type="number" id="saveFps" value="12" min="1" max="60"> <span class="pk">fps</span></div>
+    <div class="form-hint">将拼成一张横排雪碧图存入工程，IDE 中可直接作为「动画」组件使用。</div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary btn-sm" id="saveCancelBtn">取消</button>
+      <button class="btn btn-sm" id="saveOkBtn">保存</button>
+    </div>
+  </div>
+</div>
+
+<!-- 补间弹窗 -->
+<div class="modal" id="tweenModal">
+  <div class="modal-box">
+    <h3>✨ 生成补间帧</h3>
+    <div class="form-row"><label>目标帧</label>
+      <select id="tweenTarget"></select>
+    </div>
+    <div class="form-row"><label>插入帧数</label><input type="number" id="tweenCount" value="4" min="1" max="30"></div>
+    <div class="form-row"><label>缓动</label>
+      <select id="tweenEase">
+        <option value="linear" selected>线性 linear</option>
+        <option value="easeIn">加速 ease-in</option>
+        <option value="easeOut">减速 ease-out</option>
+        <option value="easeInOut">缓入缓出 ease-in-out</option>
+      </select>
+    </div>
+    <div class="form-row" style="align-items:flex-start"><label>插值项</label>
+      <div style="display:flex;flex-direction:column;gap:6px;flex:1">
+        <label class="pcheck"><input type="checkbox" id="twPos" checked><span class="pk">位置 (X/Y 偏移)</span></label>
+        <label class="pcheck"><input type="checkbox" id="twScale" checked><span class="pk">缩放</span></label>
+        <label class="pcheck"><input type="checkbox" id="twRot" checked><span class="pk">旋转</span></label>
+      </div>
+    </div>
+    <div class="modal-actions">
+      <button class="btn btn-secondary btn-sm" id="tweenCancelBtn">取消</button>
+      <button class="btn btn-sm" id="tweenOkBtn">生成</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(function() {
+  'use strict';
+  /* ================= 与 IDE 工程的数据联动（同源 localStorage） ================= */
+  const STORAGE_KEY = 'idle-game-ide-project-v1';
+  function loadProject() { try { return JSON.parse(localStorage.getItem(STORAGE_KEY)); } catch (e) { return null; } }
+  function saveProject(p) {
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(p)); return true; }
+    catch (e) { setStatus('保存失败：' + (e.name === 'QuotaExceededError' ? 'localStorage 空间不足' : e.message)); return false; }
+  }
+
+  /* ================= 状态 ================= */
+  const state = {
+    frames: [],        // { id, name, img, offsetX, offsetY, scale, rotation, flipX, flipY }
+    activeIndex: -1,
+    canvasSize: 128,
+    zoom: 3,
+    fps: 12,           // 固定帧速
+    playing: false,
+    playStart: 0,      // performance.now 基准
+    playDir: 1,        // 乒乓方向
+    loop: 'loop',
+    speed: 1,
+    onion: true,
+    onionCount: 2,
+    grid: false,
+    gridSize: 16,
+    guide: true,
+    dragging: false,
+    dragStart: { x: 0, y: 0 },
+    dragOffset: { x: 0, y: 0 },
+    undoStack: [],
+    redoStack: [],
+  };
+
+  const $ = id => document.getElementById(id);
+  const canvas = $('previewCanvas');
+  const ctx = canvas.getContext('2d');
+  const stageInner = $('stageInner');
+  const emptyState = $('emptyState');
+  const tlFrames = $('tlFrames');
+  const propsBody = $('propsBody');
+  const dropMask = $('dropMask');
+
+  /* ================= 工具 ================= */
+  function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+  function escapeHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+  function setStatus(msg) { $('headerInfo').textContent = msg; if (msg) setTimeout(() => { if ($('headerInfo').textContent === msg) $('headerInfo').textContent = ''; }, 2600); }
+  function naturalSort(a, b) { return a.localeCompare(b, undefined, { numeric: true }); }
+  function easeFn(name, t) {
+    if (name === 'easeIn') return t * t;
+    if (name === 'easeOut') return t * (2 - t);
+    if (name === 'easeInOut') return t < .5 ? 2 * t * t : 1 - Math.pow(-2 * t + 2, 2) / 2;
+    return t;
+  }
+  function totalDuration() { return state.frames.length ? state.frames.length * 1000 / state.fps : 0; }
+  function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+  /* ================= 撤销 / 重做 ================= */
+  function snapshot() {
+    state.undoStack.push(state.frames.map(f => ({ ...f })));
+    if (state.undoStack.length > 50) state.undoStack.shift();
+    state.redoStack = [];
+  }
+  function undo() {
+    if (!state.undoStack.length) return;
+    state.redoStack.push(state.frames.map(f => ({ ...f })));
+    state.frames = state.undoStack.pop();
+    state.activeIndex = clamp(state.activeIndex, -1, state.frames.length - 1);
+    refreshAll();
+  }
+  function redo() {
+    if (!state.redoStack.length) return;
+    state.undoStack.push(state.frames.map(f => ({ ...f })));
+    state.frames = state.redoStack.pop();
+    state.activeIndex = clamp(state.activeIndex, -1, state.frames.length - 1);
+    refreshAll();
+  }
+
+  /* ================= 帧绘制（棋盘格 + 帧图，支持变换） ================= */
+  function drawFrame(fctx, item, size, opts = {}) {
+    if (!opts.transparent) {
+      const cs = Math.max(1, Math.floor(size / 8));
+      for (let y = 0; y < size; y += cs)
+        for (let x = 0; x < size; x += cs) {
+          fctx.fillStyle = ((x / cs + y / cs) % 2 === 0) ? '#191926' : '#141420';
+          fctx.fillRect(x, y, cs, cs);
+        }
+    }
+    if (!item) return;
+    fctx.save();
+    const cx = size / 2 + (item.offsetX || 0);
+    const cy = size / 2 + (item.offsetY || 0);
+    if (opts.alpha) fctx.globalAlpha = opts.alpha;
+    fctx.translate(cx, cy);
+    if (item.rotation) fctx.rotate(item.rotation * Math.PI / 180);
+    const sx = (item.flipX ? -1 : 1) * (item.scale || 1);
+    const sy = (item.flipY ? -1 : 1) * (item.scale || 1);
+    fctx.scale(sx, sy);
+    const img = item.img;
+    fctx.drawImage(img, -img.width / 2, -img.height / 2, img.width, img.height);
+    fctx.restore();
+    if (opts.hitbox) {
+      fctx.strokeStyle = 'rgba(99,140,255,0.8)';
+      fctx.strokeRect(cx - 0.5, cy - 0.5, 1, 1);
+    }
+  }
+
+  /* ================= 主画布渲染 ================= */
+  function renderPreview() {
+    if (state.activeIndex < 0 || !state.frames.length) {
+      stageInner.style.display = 'none';
+      emptyState.style.display = '';
+      updateHeaderInfo();
+      return;
+    }
+    stageInner.style.display = '';
+    emptyState.style.display = 'none';
+    const size = state.canvasSize;
+    ctx.clearRect(0, 0, size, size);
+
+    // 洋葱皮：前 N 帧（渐隐）与后 N 帧
+    if (state.onion && state.onionCount > 0) {
+      const n = state.onionCount;
+      for (let i = 1; i <= n; i++) {
+        const prev = state.frames[state.activeIndex - i];
+        const next = state.frames[state.activeIndex + i];
+        if (prev) drawFrame(ctx, prev, size, { alpha: 0.35 - (i - 1) * 0.1 });
+        if (next) drawFrame(ctx, next, size, { alpha: 0.35 - (i - 1) * 0.1 });
+      }
+    }
+    drawFrame(ctx, state.frames[state.activeIndex], size, { hitbox: true });
+
+    // 网格
+    if (state.grid && state.gridSize > 0) {
+      ctx.strokeStyle = 'rgba(255,255,255,0.07)';
+      ctx.lineWidth = 1;
+      const gs = state.gridSize;
+      for (let x = gs; x < size; x += gs) { ctx.beginPath(); ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, size); ctx.stroke(); }
+      for (let y = gs; y < size; y += gs) { ctx.beginPath(); ctx.moveTo(0, y + .5); ctx.lineTo(size, y + .5); ctx.stroke(); }
+    }
+    // 中心参考线
+    if (state.guide) {
+      ctx.strokeStyle = 'rgba(99,140,255,0.35)';
+      ctx.setLineDash([4, 4]);
+      ctx.beginPath(); ctx.moveTo(size / 2 + .5, 0); ctx.lineTo(size / 2 + .5, size); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(0, size / 2 + .5); ctx.lineTo(size, size / 2 + .5); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    updateHeaderInfo();
+  }
+
+  /* ================= 画布缩放 ================= */
+  function applyZoom() {
+    const d = state.canvasSize * state.zoom;
+    canvas.width = state.canvasSize; canvas.height = state.canvasSize;
+    canvas.style.width = d + 'px'; canvas.style.height = d + 'px';
+    $('zoomBadge').textContent = Math.round(state.zoom * 100) + '%';
+    renderPreview();
+  }
+  function setZoom(z) { state.zoom = clamp(z, 0.1, 16); applyZoom(); }
+  $('stage').addEventListener('wheel', e => {
+    e.preventDefault();
+    setZoom(state.zoom * (e.deltaY < 0 ? 1.15 : 1 / 1.15));
+  }, { passive: false });
+
+  /* ================= 导入 ================= */
+  function loadImageFile(file) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = ev => {
+        const img = new Image();
+        img.onload = () => resolve(img);
+        img.onerror = reject;
+        img.src = ev.target.result;
+      };
+      reader.onerror = reject;
+      reader.readAsDataURL(file);
+    });
+  }
+  function addFrames(images, names) {
+    if (!images.length) return;
+    snapshot();
+    const startIdx = state.frames.length;
+    images.forEach((img, i) => {
+      state.frames.push({
+        id: uid(), name: names[i] || ('帧' + (startIdx + i + 1)), img,
+        offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false,
+      });
+    });
+    if (state.activeIndex === -1) state.activeIndex = startIdx;
+    stopPlay();
+    rebuildTimeline(); renderPreview(); updatePropsPanel();
+    setStatus('已导入 ' + images.length + ' 帧');
+  }
+  async function handleFiles(fileList) {
+    const files = Array.from(fileList).filter(f => f.type.startsWith('image/'));
+    if (!files.length) return;
+    files.sort((a, b) => naturalSort(a.name, b.name));
+    const imgs = [], names = [];
+    for (const f of files) {
+      try { imgs.push(await loadImageFile(f)); names.push(f.name); }
+      catch (e) { /* 跳过损坏图片 */ }
+    }
+    addFrames(imgs, names);
+  }
+  const importMenu = $('importMenu'), exportMenu = $('exportMenu');
+  function bindMenu(btnId, menu) {
+    $(btnId).addEventListener('click', e => { e.stopPropagation(); menu.classList.toggle('open'); });
+  }
+  bindMenu('btnImport', importMenu);
+  bindMenu('btnExport', exportMenu);
+  document.addEventListener('click', () => { importMenu.classList.remove('open'); exportMenu.classList.remove('open'); });
+  importMenu.addEventListener('click', e => e.stopPropagation());
+  exportMenu.addEventListener('click', e => e.stopPropagation());
+
+  $('btnImportFiles').addEventListener('click', () => { importMenu.classList.remove('open'); $('fileInput').click(); });
+  $('btnImportFolder').addEventListener('click', () => { importMenu.classList.remove('open'); $('fileInputFolder').click(); });
+  $('fileInput').addEventListener('change', e => { handleFiles(e.target.files); e.target.value = ''; });
+  $('fileInputFolder').addEventListener('change', e => { handleFiles(e.target.files); e.target.value = ''; });
+
+  // 从工程资源导入（雪碧图按格子切帧）
+  $('btnImportAssets').addEventListener('click', () => {
+    importMenu.classList.remove('open');
+    const p = loadProject();
+    if (!p || !p.assets || !p.assets.length) { setStatus('未读取到工程资源（需先在 IDE 中打开过工程）'); return; }
+    const rowsHtml = p.assets.map(a =>
+      '<button class="dd-item" data-id="' + a.id + '">' + escapeHtml(a.name) + ' <span style="color:var(--text-muted)">' +
+      (a.sprite ? a.sprite.frames + '帧' : '') + '</span></button>').join('');
+    const mask = document.createElement('div');
+    mask.className = 'modal';
+    mask.innerHTML = '<div class="modal-box"><h3>从工程资源导入</h3>' +
+      '<div style="max-height:280px;overflow-y:auto;display:flex;flex-direction:column;gap:2px">' + rowsHtml + '</div>' +
+      '<div class="modal-actions"><button class="btn btn-secondary btn-sm" id="astCancel">取消</button></div></div>';
+    document.body.appendChild(mask);
+    mask.classList.add('visible');
+    mask.querySelectorAll('.dd-item').forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const a = p.assets.find(x => x.id === btn.dataset.id);
+        mask.remove();
+        if (!a) return;
+        if (!a.dataUrl) { setStatus('该资源无图片数据'); return; }
+        const img = await new Promise(r => { const im = new Image(); im.onload = () => r(im); im.src = a.dataUrl; });
+        const spr = a.sprite || { cols: 1, rows: 1, frames: 1, fps: 8 };
+        const cols = Math.max(1, spr.cols | 0 || 1), rows = Math.max(1, spr.rows | 0 || 1);
+        const frames = Math.max(1, Math.min(cols * rows, spr.frames | 0 || cols * rows));
+        const fw = img.width / cols, fh = img.height / rows;
+        const out = [], names = [];
+        const tmp = document.createElement('canvas');
+        tmp.width = fw; tmp.height = fh;
+        const tctx = tmp.getContext('2d');
+        for (let i = 0; i < frames; i++) {
+          const sx = (i % cols) * fw, sy = Math.floor(i / cols) * fh;
+          tctx.clearRect(0, 0, fw, fh);
+          tctx.drawImage(img, sx, sy, fw, fh, 0, 0, fw, fh);
+          const c = document.createElement('canvas');
+          c.width = fw; c.height = fh;
+          c.getContext('2d').drawImage(tmp, 0, 0);
+          const im2 = new Image();
+          await new Promise(r2 => { im2.onload = r2; im2.src = c.toDataURL('image/png'); });
+          out.push(im2);
+          names.push(a.name.replace(/\.[^.]+$/, '') + '_' + String(i + 1).padStart(2, '0'));
+        }
+        addFrames(out, names);
+      });
+    });
+    mask.addEventListener('click', e => { if (e.target === mask) mask.remove(); });
+    mask.querySelector('#astCancel').addEventListener('click', () => mask.remove());
+  });
+
+  /* ================= 拖拽导入 ================= */
+  let dragCounter = 0;
+  document.addEventListener('dragenter', e => { e.preventDefault(); dragCounter++; dropMask.classList.add('active'); });
+  document.addEventListener('dragleave', e => { e.preventDefault(); dragCounter--; if (dragCounter <= 0) { dragCounter = 0; dropMask.classList.remove('active'); } });
+  document.addEventListener('dragover', e => e.preventDefault());
+  document.addEventListener('drop', e => {
+    e.preventDefault(); dragCounter = 0; dropMask.classList.remove('active');
+    if (e.dataTransfer.files.length) handleFiles(e.dataTransfer.files);
+  });
+
+  /* ================= 时间轴 ================= */
+  const THUMB_MAX = 64;
+  function renderThumb(item, c) {
+    const size = state.canvasSize;
+    c.width = size; c.height = size;
+    c.style.width = THUMB_MAX + 'px'; c.style.height = THUMB_MAX + 'px';
+    drawFrame(c.getContext('2d'), item, size);
+  }
+  function rebuildTimeline() {
+    tlFrames.innerHTML = '';
+    const td = totalDuration();
+    $('tlTotal').textContent = state.frames.length ? '共 ' + state.frames.length + ' 帧 · ' + Math.round(totalDuration()) + ' ms' : '';
+    $('btnClearAll').style.display = state.frames.length ? '' : 'none';
+    state.frames.forEach((item, idx) => {
+      const el = document.createElement('div');
+      el.className = 'tl-frame' + (idx === state.activeIndex ? ' active' : '');
+      el.draggable = true;
+      el.innerHTML =
+        '<div class="thumb"><span class="fno">' + (idx + 1) + '</span>' +
+        '<button class="frm" title="删除帧">×</button></div>';
+      const thumb = el.querySelector('.thumb');
+      const tc = document.createElement('canvas');
+      thumb.appendChild(tc);
+      renderThumb(item, tc);
+      el.addEventListener('click', () => {
+        stopPlay(); state.activeIndex = idx;
+        refreshAll();
+      });
+      el.querySelector('.frm').addEventListener('click', e => {
+        e.stopPropagation();
+        snapshot();
+        state.frames.splice(idx, 1);
+        if (state.activeIndex >= state.frames.length) state.activeIndex = state.frames.length - 1;
+        refreshAll();
+      });
+      // 拖拽排序
+      el.addEventListener('dragstart', e => { el.classList.add('dragging'); e.dataTransfer.effectAllowed = 'move'; e.dataTransfer.setData('text/plain', String(idx)); });
+      el.addEventListener('dragend', () => { el.classList.remove('dragging'); tlFrames.querySelectorAll('.tl-frame').forEach(f => f.classList.remove('drag-over')); });
+      el.addEventListener('dragover', e => { e.preventDefault(); e.dataTransfer.dropEffect = 'move'; el.classList.add('drag-over'); });
+      el.addEventListener('dragleave', () => el.classList.remove('drag-over'));
+      el.addEventListener('drop', e => {
+        e.preventDefault(); el.classList.remove('drag-over');
+        const from = parseInt(e.dataTransfer.getData('text/plain'));
+        if (from === idx || isNaN(from)) return;
+        snapshot();
+        const [moved] = state.frames.splice(from, 1);
+        state.frames.splice(idx, 0, moved);
+        state.activeIndex = idx;
+        refreshAll();
+      });
+      tlFrames.appendChild(el);
+    });
+    updateHeaderInfo();
+  }
+
+  /* ================= 播放（时间驱动，固定帧速） ================= */
+  function startPlay() {
+    if (state.playing || state.frames.length < 2) return;
+    state.playing = true;
+    state.playStart = performance.now();
+    $('btnPlay').classList.add('playing');
+    $('btnPlay').textContent = '⏸';
+    requestAnimationFrame(playTick);
+  }
+  function stopPlay() {
+    if (!state.playing) return;
+    state.playing = false;
+    state.playDir = 1;
+    $('btnPlay').classList.remove('playing');
+    $('btnPlay').textContent = '▶';
+  }
+  function playTick(now) {
+    if (!state.playing) return;
+    const speed = state.speed;
+    const frames = state.frames;
+    // 累计帧时长，定位当前应播放的帧
+    let t = (now - state.playStart) * speed;
+    let idx = state.activeIndex;
+    let dir = state.playDir;
+    while (t > 0) {
+      const dur = 1000 / state.fps;
+      if (t <= dur) break;
+      t -= dur;
+      idx += dir;
+      if (idx >= frames.length) {
+        if (state.loop === 'once') { idx = frames.length - 1; break; }
+        if (state.loop === 'pingpong') { dir = -1; idx = frames.length - 2 < 0 ? 0 : frames.length - 2; }
+        else { idx = 0; state.playStart = now; }
+      } else if (idx < 0) {
+        if (state.loop === 'once') { idx = 0; break; }
+        dir = 1; idx = frames.length > 1 ? 1 : 0;
+      }
+    }
+    state.playDir = dir;
+    if (state.activeIndex !== idx) {
+      state.activeIndex = idx;
+      rebuildTimeline(); renderPreview(); updatePropsPanel();
+      const el = tlFrames.children[idx];
+      if (el) el.scrollIntoView({ behavior: 'auto', block: 'nearest', inline: 'center' });
+    }
+    if (state.playing) requestAnimationFrame(playTick);
+  }
+
+  function setActive(idx, scroll = true) {
+    stopPlay();
+    state.activeIndex = clamp(idx, 0, state.frames.length - 1);
+    refreshAll();
+    if (scroll) {
+      const el = tlFrames.children[state.activeIndex];
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+    }
+  }
+  $('btnPlay').addEventListener('click', () => state.playing ? stopPlay() : startPlay());
+  $('btnFirst').addEventListener('click', () => setActive(0));
+  $('btnPrev').addEventListener('click', () => setActive(state.activeIndex - 1));
+  $('btnNext').addEventListener('click', () => setActive(state.activeIndex + 1));
+  $('btnLast').addEventListener('click', () => setActive(state.frames.length - 1));
+  $('btnClearAll').addEventListener('click', () => {
+    if (!state.frames.length) return;
+    if (!confirm('确定清空所有帧？')) return;
+    snapshot();
+    state.frames = [];
+    state.activeIndex = -1;
+    refreshAll();
+  });
+
+  /* ================= 复制帧 ================= */
+  $('btnDuplicate').addEventListener('click', () => {
+    if (state.activeIndex < 0) return;
+    snapshot();
+    const src = state.frames[state.activeIndex];
+    const copy = { ...src, id: uid(), name: src.name + '_副本' };
+    state.frames.splice(state.activeIndex + 1, 0, copy);
+    state.activeIndex++;
+    refreshAll();
+    setStatus('已复制帧');
+  });
+
+  /* ================= 属性栏 ================= */
+  function updatePropsPanel() {
+    if (state.activeIndex < 0 || !state.frames.length) {
+      propsBody.innerHTML = '<div class="props-empty">导入图片后选中帧查看 / 编辑属性</div>';
+      $('propsFidx').textContent = '';
+      return;
+    }
+    const item = state.frames[state.activeIndex];
+    const img = item.img;
+    const ext = (item.name.split('.').pop() || '').toUpperCase();
+    $('propsFidx').textContent = '帧 ' + (state.activeIndex + 1) + ' / ' + state.frames.length;
+    propsBody.innerHTML =
+      '<div class="psec">' +
+      '  <div class="psec-title">文件</div>' +
+      '  <div class="prow"><span class="pk">名称</span><input class="pinput wide" id="propName" value="' + escapeHtml(item.name) + '"></div>' +
+      '  <div class="prow"><span class="pk">格式</span><span class="pv">' + (ext || 'PNG') + '</span></div>' +
+      '  <div class="prow"><span class="pk">原始尺寸</span><span class="pv">' + img.width + ' × ' + img.height + '</span></div>' +
+      '  <div class="prow"><span class="pk">画布</span><span class="pv">' + state.canvasSize + ' × ' + state.canvasSize + '</span></div>' +
+      '</div>' +
+      '<div class="psec">' +
+      '  <div class="psec-title">变换</div>' +
+      '  <div class="prow"><span class="pk">X 偏移</span><input class="pinput" id="propX" type="number" step="1" value="' + Math.round(item.offsetX || 0) + '"></div>' +
+      '  <div class="prow"><span class="pk">Y 偏移</span><input class="pinput" id="propY" type="number" step="1" value="' + Math.round(item.offsetY || 0) + '"></div>' +
+      '  <div class="prow"><span class="pk">缩放 %</span><input class="pinput" id="propScale" type="number" step="5" min="1" max="1000" value="' + Math.round((item.scale || 1) * 100) + '"></div>' +
+      '  <div class="prow"><span class="pk">旋转 °</span><input class="pinput" id="propRot" type="number" step="1" value="' + Math.round(item.rotation || 0) + '"></div>' +
+      '  <div class="prow"><span class="pk">翻转</span>' +
+      '    <span class="pcheck"><label><input type="checkbox" id="propFlipX"' + (item.flipX ? ' checked' : '') + '> X</label>' +
+      '    <label><input type="checkbox" id="propFlipY"' + (item.flipY ? ' checked' : '') + '> Y</label></span>' +
+      '</div>' +
+      '</div>' +
+      '<div class="psec">' +
+      '  <div class="psec-title">播放</div>' +
+      '  <div class="prow"><span class="pk">帧速</span><span class="pv">' + state.fps + ' fps</span></div>' +
+      '  <div class="prow"><span class="pk">单帧时长</span><span class="pv">' + Math.round(1000 / state.fps) + ' ms</span></div>' +
+      '</div>' +
+      '<div class="psec">' +
+      '  <div class="psec-title">操作</div>' +
+      '  <div class="pacts">' +
+      '    <button class="pact" id="propCenter">居中</button>' +
+      '    <button class="pact" id="propReset">重置</button>' +
+      '    <button class="pact danger" id="propRemove">删除</button>' +
+      '  </div>' +
+      '</div>';
+
+    $('propName').addEventListener('change', () => {
+      const v = $('propName').value.trim();
+      if (v) { item.name = v; rebuildTimeline(); }
+    });
+    const bindNum = (id, apply) => {
+      $(id).addEventListener('input', () => {
+        apply(parseFloat($(id).value));
+        refreshAll();
+      });
+    };
+    bindNum('propX', v => { item.offsetX = v || 0; });
+    bindNum('propY', v => { item.offsetY = v || 0; });
+    bindNum('propScale', v => { item.scale = clamp((v || 100) / 100, 0.01, 10); });
+    bindNum('propRot', v => { item.rotation = ((v || 0) % 360 + 360) % 360; });
+    $('propFlipX').addEventListener('change', () => { item.flipX = $('propFlipX').checked; refreshAll(); });
+    $('propFlipY').addEventListener('change', () => { item.flipY = $('propFlipY').checked; refreshAll(); });
+    $('propCenter').addEventListener('click', () => { item.offsetX = 0; item.offsetY = 0; refreshAll(); });
+    $('propReset').addEventListener('click', () => { item.offsetX = 0; item.offsetY = 0; item.scale = 1; item.rotation = 0; item.flipX = false; item.flipY = false; refreshAll(); });
+    $('propRemove').addEventListener('click', () => {
+      snapshot();
+      state.frames.splice(state.activeIndex, 1);
+      if (state.activeIndex >= state.frames.length) state.activeIndex = state.frames.length - 1;
+      refreshAll();
+    });
+  }
+
+  /* ================= 画布拖拽微调偏移 ================= */
+  stageInner.addEventListener('mousedown', e => {
+    if (state.activeIndex < 0) return;
+    state.dragging = true;
+    state.dragStart = { x: e.clientX, y: e.clientY };
+    const item = state.frames[state.activeIndex];
+    state.dragOffset = { x: item.offsetX, y: item.offsetY };
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', e => {
+    if (!state.dragging) return;
+    const dx = (e.clientX - state.dragStart.x) / state.zoom;
+    const dy = (e.clientY - state.dragStart.y) / state.zoom;
+    const item = state.frames[state.activeIndex];
+    item.offsetX = state.dragOffset.x + dx;
+    item.offsetY = state.dragOffset.y + dy;
+    renderPreview(); updateActiveThumb();
+  });
+  window.addEventListener('mouseup', () => { if (state.dragging) { state.dragging = false; updatePropsPanel(); } });
+
+  function updateActiveThumb() {
+    const el = tlFrames.children[state.activeIndex];
+    if (el) {
+      const c = el.querySelector('.thumb canvas');
+      if (c) renderThumb(state.frames[state.activeIndex], c);
+    }
+  }
+
+  /* ================= 补间生成 ================= */
+  function openTweenModal() {
+    if (state.frames.length < 2) { setStatus('至少需要 2 帧才能生成补间'); return; }
+    const sel = $('tweenTarget');
+    sel.innerHTML = '';
+    state.frames.forEach((f, i) => {
+      if (i === state.activeIndex) return;
+      const op = document.createElement('option');
+      op.value = String(i);
+      op.textContent = (i + 1) + '. ' + f.name;
+      sel.appendChild(op);
+    });
+    $('tweenModal').classList.add('visible');
+  }
+  $('btnGenTween').addEventListener('click', openTweenModal);
+  $('tweenCancelBtn').addEventListener('click', () => $('tweenModal').classList.remove('visible'));
+  $('tweenModal').addEventListener('click', e => { if (e.target === $('tweenModal')) $('tweenModal').classList.remove('visible'); });
+  $('tweenOkBtn').addEventListener('click', () => {
+    const target = parseInt($('tweenTarget').value);
+    const count = clamp(parseInt($('tweenCount').value) || 4, 1, 30);
+    const ease = $('tweenEase').value;
+    const usePos = $('twPos').checked, useScale = $('twScale').checked, useRot = $('twRot').checked;
+    if (isNaN(target) || target === state.activeIndex) return;
+    const from = state.frames[state.activeIndex], to = state.frames[target];
+    const refs = state.frames.slice();
+    snapshot();
+    const insertAt = state.activeIndex + 1;
+    const dir = target > state.activeIndex ? 1 : -1;
+    const span = Math.abs(target - state.activeIndex);
+    for (let k = 1; k <= count; k++) {
+      const rawT = k / (count + 1);
+      const t = easeFn(ease, rawT);
+      // 沿帧序方向推进：插入点位于中间时 t 对应原序列相对位置
+      const seqPos = k * (span / (count + 1)) * dir;
+      const baseIdx = state.activeIndex + seqPos;
+      const floorIdx = dir > 0 ? Math.floor(baseIdx) : Math.ceil(baseIdx);
+      const refIdx = clamp(floorIdx, 0, refs.length - 1);
+      const src = refs[refIdx];
+      const item = {
+        id: uid(),
+        name: '补间_' + (insertAt + k),
+        img: src.img,
+        offsetX: usePos ? from.offsetX + (to.offsetX - from.offsetX) * t : src.offsetX,
+        offsetY: usePos ? from.offsetY + (to.offsetY - from.offsetY) * t : src.offsetY,
+        scale: useScale ? from.scale + (to.scale - from.scale) * t : src.scale,
+        rotation: useRot ? from.rotation + (to.rotation - from.rotation) * t : src.rotation,
+        flipX: from.flipX, flipY: from.flipY,
+      };
+      state.frames.splice(insertAt + k - 1, 0, item);
+    }
+    state.activeIndex = insertAt;
+    $('tweenModal').classList.remove('visible');
+    refreshAll();
+    setStatus('已生成 ' + count + ' 个补间帧');
+  });
+
+  /* ================= 导出 ================= */
+  function makeExportCanvas(item, size) {
+    const c = document.createElement('canvas');
+    c.width = size; c.height = size;
+    drawFrame(c.getContext('2d'), item, size, { transparent: true });
+    return c;
+  }
+  function exportName(n, size) { const b = n.lastIndexOf('.'); return ((b > 0 ? n.slice(0, b) : n) || 'animation') + '_' + size + 'x' + size + '.png'; }
+
+  $('btnExportZip').addEventListener('click', async () => {
+    exportMenu.classList.remove('open');
+    if (!state.frames.length) { setStatus('请先导入图片'); return; }
+    const size = state.canvasSize;
+    if (state.frames.length === 1) {
+      const c = makeExportCanvas(state.frames[0], size);
+      const a = document.createElement('a');
+      a.download = exportName(state.frames[0].name, size);
+      a.href = c.toDataURL('image/png');
+      a.click();
+      return;
+    }
+    if (typeof JSZip === 'undefined') { setStatus('JSZip 未加载（vendor/jszip.min.js 缺失）'); return; }
+    const zip = new JSZip();
+    for (let i = 0; i < state.frames.length; i++) {
+      const blob = await new Promise(r => makeExportCanvas(state.frames[i], size).toBlob(r, 'image/png'));
+      zip.file('frame_' + String(i + 1).padStart(3, '0') + '_' + size + 'x' + size + '.png', blob);
+    }
+    const a = document.createElement('a');
+    a.download = 'tween_' + state.frames.length + 'f_' + size + 'x' + size + '.zip';
+    a.href = URL.createObjectURL(await zip.generateAsync({ type: 'blob' }));
+    a.click();
+  });
+
+  $('btnExportSheet').addEventListener('click', () => {
+    exportMenu.classList.remove('open');
+    if (!state.frames.length) { setStatus('请先导入图片'); return; }
+    const size = state.canvasSize;
+    const sheet = document.createElement('canvas');
+    sheet.width = size * state.frames.length; sheet.height = size;
+    const sctx = sheet.getContext('2d');
+    state.frames.forEach((item, i) => {
+      sctx.drawImage(makeExportCanvas(item, size), i * size, 0);
+    });
+    sheet.toBlob(blob => {
+      const a = document.createElement('a');
+      a.download = 'tween_sheet_' + state.frames.length + 'f_' + size + 'x' + size + '.png';
+      a.href = URL.createObjectURL(blob);
+      a.click();
+    }, 'image/png');
+  });
+
+  // GIF 导出（纯 JS 实现，无外部依赖）
+  $('btnExportGif').addEventListener('click', async () => {
+    exportMenu.classList.remove('open');
+    if (!state.frames.length) { setStatus('请先导入图片'); return; }
+    setStatus('正在编码 GIF…');
+    try {
+      const canvases = state.frames.map(f => makeExportCanvas(f, state.canvasSize));
+      const durations = state.frames.map(() => Math.round(1000 / state.fps));
+      const gifUrl = await gifEncode(canvases, durations);
+      const a = document.createElement('a');
+      a.download = 'tween_' + state.frames.length + 'f.gif';
+      a.href = gifUrl;
+      a.click();
+      setStatus('GIF 导出完成');
+    } catch (e) { setStatus('GIF 编码失败：' + e.message); }
+  });
+
+  // ===== 轻量 GIF89a 编码器（中位切分量化 + LZW） =====
+  function gifEncode(canvases, durations) {
+    const width = canvases[0].width, height = canvases[0].height;
+    // 1. 收集全部像素，统一调色板
+    const all = [];
+    const frameDatas = canvases.map(c => c.getContext('2d').getImageData(0, 0, width, height).data);
+    frameDatas.forEach(d => { for (let i = 0; i < d.length; i += 4) all.push([d[i], d[i + 1], d[i + 2], d[i + 3]]); });
+    const q = medianCut(all, 256);
+    // 2. 每帧像素映射到调色板索引
+    const indexedFrames = frameDatas.map(d => {
+      const idx = new Uint8Array(width * height);
+      for (let i = 0, p = 0; i < d.length; i += 4, p++) idx[p] = q.index[d[i] * 65536 + d[i + 1] * 256 + d[i + 2]];
+      return idx;
+    });
+    // 3. 构建 GIF 字节
+    const bytes = buildGif(width, height, q.palette, indexedFrames, durations);
+    return URL.createObjectURL(new Blob([bytes], { type: 'image/gif' }));
+  }
+  function medianCut(px, nColors) {
+    const palette = [];
+    const boxes = [px];
+    while (palette.length + boxes.length < nColors && boxes.some(b => b.length > 1)) {
+      let bi = -1, best = -1;
+      for (let i = 0; i < boxes.length; i++) {
+        const r = rangeOf(boxes[i], 0), g = rangeOf(boxes[i], 1), b2 = rangeOf(boxes[i], 2);
+        const score = r * r * 0.3 + g * g * 0.59 + b2 * b2 * 0.11;
+        if (score > best) { best = score; bi = i; }
+      }
+      if (bi < 0) break;
+      const box = boxes.splice(bi, 1)[0];
+      const [b1, b2] = splitBox(box);
+      if (b1.length) boxes.push(b1);
+      if (b2.length) boxes.push(b2);
+    }
+    boxes.forEach(b => {
+      const n = Math.max(1, b.length);
+      const avg = [0, 0, 0];
+      b.forEach(p => { avg[0] += p[0]; avg[1] += p[1]; avg[2] += p[2]; });
+      palette.push([avg[0] / n, avg[1] / n, avg[2] / n]);
+    });
+    while (palette.length < 256) palette.push([0, 0, 0]);
+    const index = new Int32Array(16777216);
+    index.fill(-1);
+    palette.forEach((c, i) => {
+      const key = (c[0] | 0) * 65536 + (c[1] | 0) * 256 + (c[2] | 0);
+      index[key] = i;
+    });
+    return { palette, index };
+  }
+  function rangeOf(arr, ch) {
+    let mn = 255, mx = 0;
+    arr.forEach(p => { mn = Math.min(mn, p[ch]); mx = Math.max(mx, p[ch]); });
+    return mx - mn;
+  }
+  function splitBox(box) {
+    let ch = 0, best = -1;
+    for (let c = 0; c < 3; c++) {
+      const r = rangeOf(box, c);
+      if (r > best) { best = r; ch = c; }
+    }
+    box.sort((a, b) => a[ch] - b[ch]);
+    const mid = box.length >> 1;
+    return [box.slice(0, mid), box.slice(mid)];
+  }
+  function lzwEncode(indices, minCodeSize) {
+    const clearCode = 1 << minCodeSize;
+    const eoiCode = clearCode + 1;
+    let codeSize = minCodeSize + 1;
+    let dict = new Map();
+    let nextCode = eoiCode + 1;
+    const out = [];
+    let buf = 0, nbits = 0;
+    const writeCode = code => {
+      buf |= code << nbits;
+      nbits += codeSize;
+      while (nbits >= 8) { out.push(buf & 255); buf >>>= 8; nbits -= 8; }
+      if (nextCode === (1 << codeSize) && codeSize < 12) codeSize++;
+    };
+    writeCode(clearCode);
+    let prefix = [indices[0]];
+    for (let i = 1; i < indices.length; i++) {
+      const k = indices[i];
+      const nk = prefix.concat(k);
+      const key = nk.join(',');
+      if (dict.has(key)) { prefix = nk; continue; }
+      if (prefix.length === 1) writeCode(prefix[0]); else writeCode(dict.get(prefix.join(',')));
+      if (nextCode < 4096) { dict.set(key, nextCode++); }
+      if (nextCode === 4096) { writeCode(clearCode); dict = new Map(); nextCode = eoiCode + 1; codeSize = minCodeSize + 1; }
+      prefix = [k];
+    }
+    if (prefix.length) {
+      if (prefix.length === 1) writeCode(prefix[0]); else writeCode(dict.get(prefix.join(',')));
+    }
+    writeCode(eoiCode);
+    if (nbits > 0) out.push(buf & 255);
+    return out;
+  }
+  function subBlocks(bytes) {
+    const out = [];
+    for (let i = 0; i < bytes.length; i += 255) {
+      const n = Math.min(255, bytes.length - i);
+      out.push(n);
+      for (let j = 0; j < n; j++) out.push(bytes[i + j]);
+    }
+    out.push(0);
+    return out;
+  }
+  function buildGif(width, height, palette, indexedFrames, durations) {
+    const out = [];
+    // 头部 + 逻辑屏幕描述符（全局色表 256 色）
+    out.push(0x47, 0x49, 0x46, 0x38, 0x39, 0x61);
+    out.push(width & 255, (width >> 8) & 255, height & 255, (height >> 8) & 255);
+    out.push(0xF7, 0x00, 0x00);
+    for (let i = 0; i < 256; i++) out.push(palette[i][0] | 0, palette[i][1] | 0, palette[i][2] | 0);
+    // 无限循环扩展
+    out.push(0x21, 0xFF, 0x0B);
+    'NETSCAPE2.0'.split('').forEach(c => out.push(c.charCodeAt(0)));
+    out.push(0x03, 0x01, 0x00, 0x00, 0x00);
+    // 逐帧：图形控制扩展 + 图像描述符 + LZW 数据
+    indexedFrames.forEach((idx, fi) => {
+      const delay = Math.round(durations[fi] / 10);
+      out.push(0x21, 0xF9, 0x04, 0x00, delay & 255, (delay >> 8) & 255, 0x00, 0x00);
+      out.push(0x2C, 0, 0, 0, 0, width & 255, (width >> 8) & 255, height & 255, (height >> 8) & 255, 0x00);
+      const lzw = lzwEncode(idx, 8);
+      out.push(8);
+      out.push(...subBlocks(lzw));
+    });
+    out.push(0x3B);
+    return new Uint8Array(out);
+  }
+
+  /* ================= 保存到工程 ================= */
+  $('btnSaveProject').addEventListener('click', () => {
+    exportMenu.classList.remove('open');
+    if (!state.frames.length) { setStatus('请先导入图片'); return; }
+    $('saveName').value = '动画_' + new Date().toLocaleTimeString('zh-CN', { hour12: false }).replace(/:/g, '');
+    $('saveFps').value = state.fps;
+    $('saveModal').classList.add('visible');
+  });
+  $('saveCancelBtn').addEventListener('click', () => $('saveModal').classList.remove('visible'));
+  $('saveModal').addEventListener('click', e => { if (e.target === $('saveModal')) $('saveModal').classList.remove('visible'); });
+  $('saveOkBtn').addEventListener('click', () => {
+    const name = $('saveName').value.trim();
+    if (!name) { setStatus('请填写动画名'); return; }
+    const fps = clamp(parseInt($('saveFps').value, 10) || 12, 1, 60);
+    const p = loadProject();
+    if (!p) { setStatus('未找到工程数据，请先在 IDE 中打开工程'); return; }
+    p.assets = p.assets || [];
+    const size = state.canvasSize;
+    const sheet = document.createElement('canvas');
+    sheet.width = size * state.frames.length; sheet.height = size;
+    const sctx = sheet.getContext('2d');
+    state.frames.forEach((item, i) => sctx.drawImage(makeExportCanvas(item, size), i * size, 0));
+    const dataUrl = sheet.toDataURL('image/png');
+    const asset = {
+      id: uid(), name, dataUrl,
+      sprite: { cols: state.frames.length, rows: 1, frames: state.frames.length, fps },
+      anim: { fps, loop: state.loop },
+    };
+    p.assets.push(asset);
+    if (!saveProject(p)) return;
+    $('saveModal').classList.remove('visible');
+    setStatus('已保存到工程资源：' + name + '（' + state.frames.length + ' 帧 @' + fps + 'fps）');
+  });
+
+  /* ================= 顶栏控件 ================= */
+  $('sizeSelect').addEventListener('change', () => {
+    state.canvasSize = parseInt($('sizeSelect').value);
+    applyZoom();
+  });
+  $('onionToggle').addEventListener('change', () => { state.onion = $('onionToggle').checked; renderPreview(); });
+  $('onionCount').addEventListener('change', () => { state.onionCount = clamp(parseInt($('onionCount').value) || 2, 0, 5); renderPreview(); });
+  $('gridToggle').addEventListener('change', () => { state.grid = $('gridToggle').checked; renderPreview(); });
+  $('gridSize').addEventListener('change', () => { state.gridSize = parseInt($('gridSize').value); renderPreview(); });
+  $('guideToggle').addEventListener('change', () => { state.guide = $('guideToggle').checked; renderPreview(); });
+  $('loopMode').addEventListener('change', () => { state.loop = $('loopMode').value; });
+  $('fpsInput').addEventListener('change', () => {
+    state.fps = clamp(parseInt($('fpsInput').value) || 12, 1, 60);
+    $('fpsInput').value = state.fps;
+    if (state.playing) { stopPlay(); startPlay(); }
+    updateHeaderInfo(); rebuildTimeline(); updatePropsPanel();
+  });
+  $('playSpeed').addEventListener('change', () => { state.speed = clamp(parseFloat($('playSpeed').value) || 1, 0.25, 4); });
+
+  /* ================= 信息 ================= */
+  function updateHeaderInfo() {
+    const n = state.frames.length;
+    $('tlInfo').textContent = n ? '帧 ' + (state.activeIndex + 1) + ' / ' + n + ' · ' + Math.round(totalDuration()) + 'ms' : '未导入帧';
+  }
+
+  /* ================= 刷新 ================= */
+  function refreshAll() {
+    rebuildTimeline();
+    renderPreview();
+    updatePropsPanel();
+  }
+
+  /* ================= 键盘快捷键 ================= */
+  window.addEventListener('keydown', e => {
+    if (['INPUT', 'SELECT', 'TEXTAREA'].includes(document.activeElement.tagName)) return;
+    const step = e.shiftKey ? 5 : 1;
+    const item = state.frames[state.activeIndex];
+    let handled = true;
+    switch (e.key) {
+      case 'ArrowLeft': if (item) { item.offsetX -= step; } break;
+      case 'ArrowRight': if (item) { item.offsetX += step; } break;
+      case 'ArrowUp': if (item) { item.offsetY -= step; } break;
+      case 'ArrowDown': if (item) { item.offsetY += step; } break;
+      case '[': setActive(state.activeIndex - 1); break;
+      case ']': setActive(state.activeIndex + 1); break;
+      case ' ': state.playing ? stopPlay() : startPlay(); break;
+      case 'Delete': if (item) { snapshot(); state.frames.splice(state.activeIndex, 1); if (state.activeIndex >= state.frames.length) state.activeIndex = state.frames.length - 1; refreshAll(); } break;
+      case 'z': if (e.ctrlKey) { e.preventDefault(); undo(); } break;
+      case 'y': if (e.ctrlKey) { e.preventDefault(); redo(); } break;
+      default: handled = false;
+    }
+    if (handled) {
+      e.preventDefault();
+      if (item) { renderPreview(); updateActiveThumb(); }
+    }
+  });
+
+  /* ================= 初始化 ================= */
+  applyZoom();
+  updateHeaderInfo();
+})();
+</script>
+</body>
+</html>

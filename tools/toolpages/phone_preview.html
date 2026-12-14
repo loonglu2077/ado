@@ -1,0 +1,610 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>手机预览</title>
+<style>
+  :root {
+    --paper:      #f6f4ef;
+    --paper-2:    #efebe3;
+    --card:       #ffffff;
+    --line:       #e2ddd3;
+    --line-soft:  #ece8e0;
+    --ink:        #1d1c1a;
+    --ink-2:      #5c5952;
+    --ink-3:      #98938a;
+    --accent:     #1d1c1a;
+    --danger:     #c2452f;
+    --ok:         #3f8f5f;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
+                 "Hiragino Sans GB", "Microsoft YaHei", Roboto, sans-serif;
+    background: var(--paper);
+    color: var(--ink);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+    font-size: 13px;
+    -webkit-font-smoothing: antialiased;
+    user-select: none;
+  }
+  button, select { font-family: inherit; font-size: inherit; color: inherit; }
+
+  /* ── 顶部控制条 ─────────────────────────────────────── */
+  .topbar {
+    flex: 0 0 auto;
+    display: flex; align-items: center; gap: 8px;
+    padding: 0 14px; height: 44px;
+    background: var(--paper);
+    border-bottom: 1px solid var(--line);
+    white-space: nowrap;
+  }
+  .tb-label { color: var(--ink-3); font-size: 12px; flex: 0 0 auto; }
+  .tb-spacer { flex: 1 1 auto; }
+
+  /* 带图标的设备选择器：把 select 叠在图标右侧 */
+  .tb-device {
+    position: relative; display: inline-flex; align-items: center;
+    flex: 0 0 auto;
+  }
+  .tb-device svg {
+    position: absolute; left: 9px;
+    color: var(--ink-2);
+    pointer-events: none;
+  }
+  .tb-device .tb-select { padding-left: 27px; }
+
+  /* 缩放百分比读数，与尺寸读数同字号、等宽数字 */
+  .tb-pct {
+    color: var(--ink-3);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    padding: 0 2px;
+    flex: 0 0 auto;
+    min-width: 34px;
+  }
+
+  .tb-select {
+    appearance: none; -webkit-appearance: none;
+    background: var(--card) no-repeat right 8px center;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='9' height='6'><path d='M1 1l3.5 3.5L8 1' fill='none' stroke='%2398938a' stroke-width='1.4' stroke-linecap='round'/></svg>");
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    padding: 5px 26px 5px 10px;
+    cursor: pointer;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  .tb-select:hover { border-color: #cfc9bd; }
+  .tb-select:focus { border-color: #b8b1a3; box-shadow: 0 0 0 3px rgba(29,28,26,.06); }
+
+  .tb-dim {
+    color: var(--ink-2);
+    font-variant-numeric: tabular-nums;
+    font-size: 12px;
+    padding: 0 2px;
+  }
+
+  .tb-icon {
+    width: 30px; height: 28px;
+    display: inline-flex; align-items: center; justify-content: center;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 7px;
+    cursor: pointer;
+    color: var(--ink-2);
+    transition: border-color .15s, color .15s, background .15s;
+  }
+  .tb-icon:hover { border-color: #cfc9bd; color: var(--ink); }
+  .tb-icon:active { background: var(--paper-2); }
+  .tb-icon svg { display: block; }
+
+  .tb-btn {
+    height: 28px; padding: 0 12px;
+    background: var(--accent); color: #fff;
+    border: 1px solid var(--accent);
+    border-radius: 7px;
+    cursor: pointer; font-size: 12px; font-weight: 500;
+    transition: opacity .15s;
+  }
+  .tb-btn:hover { opacity: .85; }
+  .tb-btn.ghost {
+    background: var(--card); color: var(--ink-2); border-color: var(--line);
+  }
+  .tb-btn.ghost:hover { border-color: #cfc9bd; color: var(--ink); opacity: 1; }
+
+  /* ── 预览区 ─────────────────────────────────────────── */
+  .viewport {
+    flex: 1 1 auto;
+    position: relative;
+    overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    padding: 22px;
+    /* 参考图的极淡网格底纹 */
+    background-image:
+      linear-gradient(to right, rgba(0,0,0,.028) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(0,0,0,.028) 1px, transparent 1px);
+    background-size: 28px 28px;
+  }
+  .scaler {
+    transform-origin: center center;
+    transition: transform .18s ease;
+    will-change: transform;
+  }
+
+  /* 手机外框 */
+  .device {
+    position: relative;
+    padding: 13px;
+    border-radius: 56px;
+    background: linear-gradient(150deg, #4a4a4d 0%, #2b2b2e 28%, #1a1a1c 62%, #333336 100%);
+    box-shadow:
+      0 1px 1px rgba(255,255,255,.35) inset,
+      0 -1px 1px rgba(0,0,0,.5) inset,
+      0 2px 5px rgba(0,0,0,.18),
+      0 24px 56px -14px rgba(0,0,0,.42);
+  }
+  /* 侧边按键 */
+  .device::before, .device::after {
+    content: ''; position: absolute; background: linear-gradient(90deg, #1d1d1f, #3c3c3f);
+    border-radius: 3px;
+  }
+  .device::before {
+    left: -2.5px; top: 108px; width: 3px; height: 30px;
+    box-shadow: 0 40px 0 #2b2b2e, 0 -46px 0 #2b2b2e;
+  }
+  .device::after {
+    right: -2.5px; top: 148px; width: 3px; height: 62px;
+  }
+
+  .screen {
+    position: relative;
+    overflow: hidden;
+    border-radius: 44px;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgba(0,0,0,.55);
+  }
+  .screen iframe {
+    display: block;
+    width: 100%; height: 100%;
+    border: 0;
+    background: #fff;
+  }
+
+  /* 屏幕内提示（无工程 / 加载中 / 失败） */
+  .screen-msg {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    gap: 10px; padding: 28px;
+    text-align: center;
+    background: var(--paper);
+    color: var(--ink-3);
+    font-size: 12px; line-height: 1.7;
+  }
+  .screen-msg .big { font-size: 13px; color: var(--ink-2); font-weight: 500; }
+  .screen-msg.hidden { display: none; }
+  .spin {
+    width: 20px; height: 20px;
+    border: 2px solid rgba(29,28,26,.12);
+    border-top-color: var(--ink-2);
+    border-radius: 50%;
+    animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ── 二维码浮层 ─────────────────────────────────────── */
+  .qr-layer {
+    position: absolute; inset: 0;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(246,244,239,.82);
+    backdrop-filter: blur(6px);
+    z-index: 20;
+  }
+  .qr-layer.hidden { display: none; }
+  .qr-card {
+    width: 300px;
+    background: var(--card);
+    border: 1px solid var(--line);
+    border-radius: 16px;
+    padding: 20px;
+    box-shadow: 0 18px 48px -12px rgba(0,0,0,.22);
+    text-align: center;
+  }
+  .qr-card h3 { font-size: 13px; font-weight: 600; margin-bottom: 14px; }
+  .qr-box {
+    width: 190px; height: 190px; margin: 0 auto 14px;
+    background: #fff;
+    border: 1px solid var(--line-soft);
+    border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    overflow: hidden;
+    position: relative;
+  }
+  .qr-box img { width: 100%; height: 100%; display: block; }
+  .qr-box .ph { color: var(--ink-3); font-size: 11px; text-align: center; padding: 12px; line-height: 1.6; }
+  .qr-url {
+    font-family: ui-monospace, Consolas, monospace;
+    font-size: 11px; color: var(--ink-2);
+    background: var(--paper-2);
+    border-radius: 6px;
+    padding: 7px 9px;
+    word-break: break-all;
+    margin-bottom: 12px;
+    user-select: text;
+  }
+  .qr-actions { display: flex; gap: 8px; }
+  .qr-actions .tb-btn { flex: 1; height: 30px; }
+  .qr-note { margin-top: 10px; font-size: 11px; color: var(--ink-3); line-height: 1.6; }
+
+  .toast {
+    position: absolute; left: 50%; bottom: 22px; transform: translateX(-50%) translateY(8px);
+    background: rgba(29,28,26,.92); color: #fff;
+    font-size: 12px; padding: 7px 14px; border-radius: 8px;
+    opacity: 0; pointer-events: none;
+    transition: opacity .2s, transform .2s;
+    z-index: 30;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <span class="tb-label">设备:</span>
+  <span class="tb-device">
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+      <rect x="4.5" y="1.5" width="7" height="13" rx="1.8"/>
+      <path d="M7 12.6h2"/>
+    </svg>
+    <select class="tb-select" id="deviceSel"></select>
+  </span>
+
+  <span class="tb-label" style="margin-left:6px">尺寸:</span>
+  <span class="tb-dim" id="dimText">—</span>
+
+  <span class="tb-pct" id="zoomPct">—</span>
+
+  <span class="tb-spacer"></span>
+
+  <select class="tb-select" id="zoomSel" title="缩放">
+    <option value="fit">适应窗口</option>
+    <option value="1">100%</option>
+    <option value="0.75">75%</option>
+    <option value="0.5">50%</option>
+  </select>
+
+  <button class="tb-icon" id="btnRotate" title="横竖屏切换">
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M2.5 8a5.5 5.5 0 0 1 9.4-3.9L13.5 5.5"/>
+      <path d="M13.5 2.2v3.3h-3.3"/>
+      <path d="M13.5 8a5.5 5.5 0 0 1-9.4 3.9L2.5 10.5"/>
+      <path d="M2.5 13.8v-3.3h3.3"/>
+    </svg>
+  </button>
+
+  <button class="tb-icon" id="btnReload" title="重新加载">
+    <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M13.5 8a5.5 5.5 0 1 1-1.6-3.9"/>
+      <path d="M13.5 2.2v3.4h-3.4"/>
+    </svg>
+  </button>
+
+  <button class="tb-btn ghost" id="btnQr">二维码</button>
+</div>
+
+<div class="viewport" id="viewport">
+  <div class="scaler" id="scaler">
+    <div class="device" id="device">
+      <div class="screen" id="screen">
+        <iframe id="gameFrame" title="游戏预览"></iframe>
+        <div class="screen-msg" id="screenMsg">
+          <div class="spin"></div>
+          <div>加载工程…</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="qr-layer hidden" id="qrLayer">
+    <div class="qr-card">
+      <h3>手机扫码打开</h3>
+      <div class="qr-box" id="qrBox"><div class="ph">生成中…</div></div>
+      <div class="qr-url" id="qrUrl">—</div>
+      <div class="qr-actions">
+        <button class="tb-btn" id="btnCopyUrl">复制地址</button>
+        <button class="tb-btn ghost" id="btnOpenUrl">新标签打开</button>
+      </div>
+      <div class="qr-note">手机需与本机处于同一局域网。<br>若打不开，请确认防火墙放行该端口。</div>
+      <div class="qr-actions" style="margin-top:12px">
+        <button class="tb-btn ghost" id="btnCloseQr">关闭</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+(function () {
+  'use strict';
+
+  var STORAGE_KEY = 'idle-game-ide-project-v1';
+  var $ = function (id) { return document.getElementById(id); };
+
+  // 设备预设：w/h 为 0 表示跟随工程的设计尺寸
+  var DEVICES = [
+    { id: 'auto',   name: '跟随工程',      w: 0,   h: 0,   radius: 44 },
+    { id: 'ip15',   name: 'iPhone 15 Pro', w: 393, h: 852, radius: 46 },
+    { id: 'ip14',   name: 'iPhone 14',     w: 390, h: 844, radius: 46 },
+    { id: 'ipse',   name: 'iPhone SE',     w: 375, h: 667, radius: 26 },
+    { id: 'a360',   name: 'Android 360',   w: 360, h: 800, radius: 34 },
+    { id: 'a412',   name: 'Android 412',   w: 412, h: 915, radius: 34 }
+  ];
+
+  var state = {
+    projectId: null,
+    projectName: '',
+    designW: 390,
+    designH: 867,
+    landscape: false,
+    zoomMode: 'fit',
+    lan: { ip: location.hostname || '127.0.0.1', port: location.port || '8123' }
+  };
+
+  // ── 工具 ──────────────────────────────────────────────
+  function gcd(a, b) { while (b) { var t = a % b; a = b; b = t; } return a || 1; }
+
+  // 390×867 → "9:20"（小分母近似，比 130:289 好读）
+  function ratioText(w, h) {
+    if (!w || !h) return '';
+    var target = w / h;
+    for (var d = 2; d <= 32; d++) {
+      var a = Math.round(target * d);
+      if (a > 0 && Math.abs(target - a / d) < 0.004) return a + ':' + d;
+    }
+    var g = gcd(w, h);
+    return (w / g) + ':' + (h / g);
+  }
+
+  function toast(msg) {
+    var t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(t._timer);
+    t._timer = setTimeout(function () { t.classList.remove('show'); }, 1600);
+  }
+
+  function setScreenMsg(html) {
+    var m = $('screenMsg');
+    if (html === null) { m.classList.add('hidden'); return; }
+    m.innerHTML = html;
+    m.classList.remove('hidden');
+  }
+
+  // ── 工程数据 ──────────────────────────────────────────
+  function loadProject() {
+    try {
+      var raw = localStorage.getItem(STORAGE_KEY);
+      if (!raw) return false;
+      var p = JSON.parse(raw);
+      if (!p || !p.scenes) return false;
+      state.projectId = p.id || null;
+      state.projectName = p.name || '未命名工程';
+      if (p.designW) state.designW = p.designW | 0;
+      if (p.designH) state.designH = p.designH | 0;
+      return true;
+    } catch (e) { return false; }
+  }
+
+  // ── 尺寸 / 缩放 ───────────────────────────────────────
+  function currentDevice() {
+    var id = $('deviceSel').value;
+    for (var i = 0; i < DEVICES.length; i++) if (DEVICES[i].id === id) return DEVICES[i];
+    return DEVICES[0];
+  }
+
+  function screenSize() {
+    var dev = currentDevice();
+    var w = dev.w || state.designW;
+    var h = dev.h || state.designH;
+    if (state.landscape) { var t = w; w = h; h = t; }
+    return { w: w, h: h };
+  }
+
+  function applyLayout() {
+    var sz = screenSize();
+    var dev = currentDevice();
+    var screen = $('screen');
+
+    screen.style.width = sz.w + 'px';
+    screen.style.height = sz.h + 'px';
+    // 屏幕圆角随设备走，但不吃满整块屏幕
+    screen.style.borderRadius = Math.round(dev.radius * 0.92) + 'px';
+
+    $('dimText').textContent = sz.w + ' × ' + sz.h + ' (' + ratioText(sz.w, sz.h) + ')';
+    applyZoom();
+  }
+
+  function applyZoom() {
+    var vp = $('viewport');
+    var scaler = $('scaler');
+    var device = $('device');
+
+    var dw = device.offsetWidth;
+    var dh = device.offsetHeight;
+    if (!dw || !dh) return;
+
+    var pad = 44;
+    var availW = vp.clientWidth - pad;
+    var availH = vp.clientHeight - pad;
+
+    var scale;
+    if (state.zoomMode === 'fit') {
+      scale = Math.min(availW / dw, availH / dh, 1);
+    } else {
+      scale = parseFloat(state.zoomMode) || 1;
+    }
+    scale = Math.max(0.1, Math.min(scale, 2));
+    scaler.style.transform = 'scale(' + scale + ')';
+    $('zoomPct').textContent = Math.round(scale * 100) + '%';
+  }
+
+  // ── 游戏预览 ──────────────────────────────────────────
+  function gameUrl() {
+    if (!state.projectId) return '';
+    return '/projects/' + encodeURIComponent(state.projectId) + '/index.html';
+  }
+
+  function loadGame(force) {
+    var frame = $('gameFrame');
+
+    if (!state.projectId) {
+      frame.removeAttribute('src');
+      setScreenMsg(
+        '<div class="big">当前没有可预览的工程</div>' +
+        '<div>在 IDE 里新建或打开一个工程后<br>回到这里即可看到运行画面</div>'
+      );
+      return;
+    }
+
+    setScreenMsg('<div class="spin"></div><div>加载中…</div>');
+    // 加时间戳强制绕过缓存，保证看到的是最新保存的版本
+    frame.src = gameUrl() + '?t=' + Date.now();
+
+    frame.onload = function () { setScreenMsg(null); };
+    // 同源 iframe 若被服务端拒绝，onload 仍会触发；用一次延时兜底提示
+    setTimeout(function () {
+      if (!frame.getAttribute('src')) return;
+      setScreenMsg(null);
+    }, 2500);
+  }
+
+  // ── 二维码 ────────────────────────────────────────────
+  async function fetchLan() {
+    try {
+      var r = await fetch('/api/lanip');
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      var j = await r.json();
+      if (j.ip) state.lan = { ip: j.ip, port: j.port || state.lan.port };
+    } catch (e) {
+      state.lan = { ip: location.hostname || '127.0.0.1', port: location.port || '8123' };
+    }
+  }
+
+  function qrTargetUrl() {
+    return 'http://' + state.lan.ip + ':' + state.lan.port + (gameUrl() || '/index.html');
+  }
+
+  async function renderQr() {
+    var url = qrTargetUrl();
+    $('qrUrl').textContent = url;
+    var box = $('qrBox');
+    box.innerHTML = '<div class="ph">生成中…</div>';
+
+    if (!state.projectId) {
+      box.innerHTML = '<div class="ph">当前工程没有稳定 ID<br>请先在 IDE 保存一次工程</div>';
+      return;
+    }
+    try {
+      var r = await fetch('/api/qr?size=380&text=' + encodeURIComponent(url));
+      var j = await r.json();
+      if (!r.ok || !j.dataUrl) throw new Error(j.error || ('HTTP ' + r.status));
+      box.innerHTML = '';
+      var img = document.createElement('img');
+      img.alt = '二维码';
+      img.src = j.dataUrl;
+      box.appendChild(img);
+    } catch (e) {
+      box.innerHTML = '<div class="ph">二维码生成失败<br>' + e.message + '</div>';
+    }
+  }
+
+  // ── 事件 ──────────────────────────────────────────────
+  function bind() {
+    $('deviceSel').addEventListener('change', applyLayout);
+    $('zoomSel').addEventListener('change', function () {
+      state.zoomMode = this.value;
+      applyZoom();
+    });
+
+    $('btnRotate').addEventListener('click', function () {
+      state.landscape = !state.landscape;
+      applyLayout();
+    });
+
+    $('btnReload').addEventListener('click', function () {
+      loadGame(true);
+      toast('已重新加载');
+    });
+
+    $('btnQr').addEventListener('click', function () {
+      $('qrLayer').classList.remove('hidden');
+      renderQr();
+    });
+    $('btnCloseQr').addEventListener('click', function () {
+      $('qrLayer').classList.add('hidden');
+    });
+    $('qrLayer').addEventListener('click', function (e) {
+      if (e.target === this) this.classList.add('hidden');
+    });
+
+    $('btnCopyUrl').addEventListener('click', async function () {
+      try {
+        await navigator.clipboard.writeText($('qrUrl').textContent);
+        this.textContent = '已复制';
+        var self = this;
+        setTimeout(function () { self.textContent = '复制地址'; }, 1400);
+      } catch (e) { toast('复制失败'); }
+    });
+    $('btnOpenUrl').addEventListener('click', function () {
+      window.open($('qrUrl').textContent, '_blank');
+    });
+
+    window.addEventListener('resize', applyZoom);
+
+    // IDE 保存工程会写 localStorage，这里跟着刷新
+    window.addEventListener('storage', function (e) {
+      if (e.key !== STORAGE_KEY) return;
+      if (loadProject()) { applyLayout(); loadGame(true); }
+    });
+  }
+
+  // ── 启动 ──────────────────────────────────────────────
+  async function init() {
+    var sel = $('deviceSel');
+    for (var i = 0; i < DEVICES.length; i++) {
+      var o = document.createElement('option');
+      o.value = DEVICES[i].id;
+      o.textContent = DEVICES[i].name;
+      sel.appendChild(o);
+    }
+    sel.value = 'auto';
+
+    bind();
+
+    var ok = loadProject();
+    applyLayout();
+    loadGame(true);
+    if (!ok) setScreenMsg(
+      '<div class="big">当前没有可预览的工程</div>' +
+      '<div>在 IDE 里新建或打开一个工程后<br>回到这里即可看到运行画面</div>'
+    );
+
+    await fetchLan();
+    // 尺寸算完后再校正一次（字体/滚动条可能影响容器宽高）
+    requestAnimationFrame(applyZoom);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', init);
+  } else {
+    init();
+  }
+})();
+</script>
+</body>
+</html>
