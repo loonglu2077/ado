@@ -17,3 +17,7 @@
 *.otf binary
 *.mp3 binary
 *.ogg binary
+
+# Windows 批处理必须是 CRLF，否则 cmd 解析出错
+*.bat text eol=crlf
+*.cmd text eol=crlf

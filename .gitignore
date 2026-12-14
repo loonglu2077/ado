@@ -18,3 +18,8 @@ __pycache__/
 build/
 dist/
 *.spec
+
+# 测试临时产物
+.test-profile/
+.dist_projects_backup/
+_verify_*.png
