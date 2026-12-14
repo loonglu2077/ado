@@ -152,8 +152,10 @@ Object.assign(Preview, {
       if (p.isKinematic) return;                 // 运动学刚体不受物理驱动
       const G = 980;                             // 重力加速度 px/s²（对应 Unity 9.8m/s²）
       const dt = 0.016;
-      const floor = State.project.designH;       // 舞台底为地面
-      const wallR = State.project.designW;
+      // 舞台底/右墙取实际画布（expand 模式下画布可能大于设计尺寸）
+      const A = this._adapt;
+      const floor = A ? A.ch : State.project.designH;
+      const wallR = A ? A.cw : State.project.designW;
       let x = n.x, y = n.y, vx = 0, vy = 0, sleep = false;
       const offX = v.x - n.x, offY = v.y - n.y;   // 嵌套后视图相对坐标与数据绝对坐标的偏移
       const entered = new Set();                 // 已进入的触发器（OnTriggerEnter 只派发一次）

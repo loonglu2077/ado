@@ -50,12 +50,13 @@ Object.assign(Preview, {
   /** DOM 输入框随缩放同步定位（叠加在 PIXI 画布上方） */
   layoutInputs() {
     const k = this._fitK || 1;
+    const ky = this._fitKY || k;      // stretch 模式下横纵比例不同
     this.domInputs.forEach(inp => {
       const r = inp.__rect || inp.__node;   // 支持自定义区域（如聊天框底部输入栏）
       inp.style.left = (r.x * k) + 'px';
-      inp.style.top = (r.y * k) + 'px';
+      inp.style.top = (r.y * ky) + 'px';
       inp.style.width = (r.w * k) + 'px';
-      inp.style.height = (r.h * k) + 'px';
+      inp.style.height = (r.h * ky) + 'px';
       inp.style.fontSize = Math.max(8, Math.round((inp.__fs || 13) * k)) + 'px';
     });
   },

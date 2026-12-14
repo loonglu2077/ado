@@ -12,6 +12,8 @@ const Preview = {
   domInputs: [],            // 画布上叠加定位的 DOM 输入框（input 组件）
   _pixiReady: null,
   _fitK: 1,
+  _fitKY: 1,                // stretch 模式下纵向缩放（与 _fitK 不同）
+  _adapt: null,             // 当前生效的适配参数（computeAdapt 结果）
 
   async open(sceneId) {
     this.curSceneId = sceneId || startScene().id;
@@ -65,15 +67,19 @@ const Preview = {
   renderScene() {
     this.clearTimers();
     const p = State.project;
-    const scene = p.scenes.find(s => s.id === this.curSceneId) || p.scenes[0];
+    const base = p.scenes.find(s => s.id === this.curSceneId) || p.scenes[0];
     const titleEl = document.getElementById('previewTitle');   // 全屏预览已无标题栏，存在时才更新
-    if (titleEl) titleEl.textContent = '预览 · ' + scene.name + '（' + p.designW + '×' + p.designH + '）';
+    if (titleEl) titleEl.textContent = '预览 · ' + base.name + '（' + p.designW + '×' + p.designH + '）';
 
+    // 按工程「适配模式」计算画布尺寸与缩放，再把场景几何适配到该画布
+    const L = this.computeAdapt();
+    this._adapt = L;
+    const scene = this.applyAdapt(base, L);
     const stage = document.getElementById('previewStage');
-    stage.style.width = p.designW + 'px';
-    stage.style.height = p.designH + 'px';
-    if (this.app.renderer.width !== p.designW || this.app.renderer.height !== p.designH) {
-      PixiRender.resizeStage(this.app, p.designW, p.designH);
+    stage.style.width = L.cw + 'px';
+    stage.style.height = L.ch + 'px';
+    if (this.app.renderer.width !== L.cw || this.app.renderer.height !== L.ch) {
+      PixiRender.resizeStage(this.app, L.cw, L.ch);
     }
     PixiRender.renderScenePixi(this.root, scene, true);
     this.fitStage();
@@ -84,6 +90,90 @@ const Preview = {
     this.runScripts(scene);
     this.startPathfind(scene);
     this.bindVarTexts(scene);
+  },
+
+  /** 按工程「适配模式」算出画布逻辑尺寸与缩放系数。
+   *  expand  ：设计尺寸是最小可视区，画布向外扩展铺满视口，绝不出现黑边；
+   *  fit     ：等比缩放完整显示，比例不符时留黑边；
+   *  stretch ：横纵各自拉伸填满，画面会变形。
+   */
+  computeAdapt() {
+    const p = State.project;
+    const dw = Math.max(1, p.designW | 0), dh = Math.max(1, p.designH | 0);
+    const vw = Math.max(1, window.innerWidth), vh = Math.max(1, window.innerHeight);
+    const mode = p.fitMode || 'expand';
+
+    if (mode === 'stretch') {
+      const kx = vw / dw, ky = vh / dh;
+      return { mode, kx, ky, k: Math.min(kx, ky), cw: dw, ch: dh, dx: 0, dy: 0 };
+    }
+    if (mode === 'fit') {
+      const k = Math.min(vw / dw, vh / dh);
+      return { mode, kx: k, ky: k, k, cw: dw, ch: dh, dx: 0, dy: 0 };
+    }
+    // expand：均匀取较小比例，画布逻辑尺寸在宽高上都 ≥ 设计尺寸，缩放后恰好铺满视口
+    const k = Math.min(vw / dw, vh / dh);
+    const cw = vw / k, ch = vh / k;
+    return { mode, kx: k, ky: k, k, cw, ch, dx: (cw - dw) / 2, dy: (ch - dh) / 2 };
+  },
+
+  /** 把场景几何适配到目标画布（返回浅克隆，绝不改动 State.project 里的原始数据）。
+   *  expand 时多出的空间按锚点重新排布：两侧都贴边的拉伸铺满，只贴一侧的随该侧移动，
+   *  居中元素保持相对居中；超过半幅宽的节点视为大背景/地图整体拉伸。
+   *  嵌套节点在其父节点的原尺寸内按同一套规则递归排布，父容器变宽时子元素随之重新锚定，
+   *  既不会跑出父容器，也不会因父容器平移而错位。
+   */
+  applyAdapt(scene, L) {
+    if (!L || (L.dx === 0 && L.dy === 0)) return scene;
+    const p = State.project;
+    const dw = p.designW, dh = p.designH;
+    const EDGE = 12;                      // 贴边判定容差：控件常留 2~8px 边距，过严会误判为居中
+    const BIG = 0.9;                      // 占满该轴 90% 以上视为背景，随画布一起铺满
+    const byId = new Map(scene.nodes.map(n => [n.id, n]));
+    const out = new Map();               // id -> 适配后的节点
+    const box = new Map();               // id -> { ex, ey } 该节点在该轴上向两端各扩张的量
+
+    /** 单轴重排：返回 [新起点, 新长度]。画布在该轴两端各扩 extra。 */
+    const axis = (pos, len, total, extra) => {
+      if (!extra) return [pos, len];
+      const gapL = pos, gapR = total - (pos + len);
+      // 满幅/贴两侧/大背景：覆盖整条轴（0 → 画布全长）
+      if ((gapL <= EDGE && gapR <= EDGE) || len >= total * BIG) {
+        return [0, total + extra * 2];
+      }
+      if (gapR <= EDGE) return [pos + extra * 2, len];   // 贴右/贴底 → 随该侧移动
+      if (gapL <= EDGE) return [pos, len];               // 贴左/贴顶 → 保持
+      return [pos + extra, len];                         // 居中 → 相对居中
+    };
+
+    /** 递归适配：顶层按设计画布排布，子节点在父节点原尺寸内排布 */
+    const resolve = (src, guard = 0) => {
+      if (out.has(src.id)) return out.get(src.id);
+      if (guard > 99) return src;                       // 防御循环 parent
+      const pn = src.parent ? byId.get(src.parent) : null;
+      const n = { ...src };
+      if (!pn) {
+        [n.x, n.w] = axis(src.x, src.w, dw, L.dx);
+        [n.y, n.h] = axis(src.y, src.h, dh, L.dy);
+        box.set(src.id, { ex: (n.w - src.w) / 2, ey: (n.h - src.h) / 2 });
+        out.set(src.id, n);
+        return n;
+      }
+      const pv = resolve(pn, guard + 1);                // 父节点先定位
+      const pb = box.get(pn.id) || { ex: 0, ey: 0 };
+      // 子节点坐标转为相对父节点的局部坐标，在父节点原尺寸内重新锚定
+      const lx = src.x - pn.x, ly = src.y - pn.y;
+      const [nx, nw] = axis(lx, src.w, pn.w, pb.ex);
+      const [ny, nh] = axis(ly, src.h, pn.h, pb.ey);
+      n.x = pv.x + nx; n.y = pv.y + ny; n.w = nw; n.h = nh;
+      box.set(src.id, { ex: (nw - src.w) / 2, ey: (nh - src.h) / 2 });
+      out.set(src.id, n);
+      return n;
+    };
+    scene.nodes.forEach(src => resolve(src));
+
+    // 按原数组顺序输出，保证渲染层级（后绘制的在上层）不变
+    return { ...scene, nodes: scene.nodes.map(src => out.get(src.id) || src) };
   },
 
   /** 文字里的 {变量名} 实时替换为全局变量当前值（脚本改 ctx.vars 后界面自动刷新） */
@@ -128,21 +218,28 @@ const Preview = {
     });
   },
 
-  /** 等比缩放舞台铺满视口（手机竖版全屏，无标题栏），保持居中
-   *  调试窗口的客户区已按工程设计尺寸开窗，此处 k 通常恰为 1，
-   *  即 1:1 像素映射、四边无黑边；窗口被系统压缩时才等比缩小。 */
+  /** 按适配结果缩放舞台铺满视口（手机竖版全屏，无标题栏）。
+   *  expand/stretch 下画布逻辑尺寸已按视口算好，缩放后恰好铺满、四边无黑边；
+   *  fit 下等比缩放，比例不符时留黑边（该模式的预期行为）。 */
   fitStage() {
-    const p = State.project;
+    const L = this._adapt || this.computeAdapt();
     const stage = document.getElementById('previewStage');
     const wrap = document.getElementById('previewStageWrap');
-    const vw = window.innerWidth, vh = window.innerHeight;
-    // 用 ceil 收边：避免取整误差在右侧/底部留出 1~2px 黑缝
-    const k = Math.min(vw / p.designW, vh / p.designH);
-    stage.style.transform = `scale(${k})`;
+    // 画布尺寸可能在视口变化后重算，这里同步一次
+    if (stage.style.width !== L.cw + 'px' || stage.style.height !== L.ch + 'px') {
+      stage.style.width = L.cw + 'px';
+      stage.style.height = L.ch + 'px';
+      if (this.app && (this.app.renderer.width !== L.cw || this.app.renderer.height !== L.ch)) {
+        PixiRender.resizeStage(this.app, L.cw, L.ch);
+      }
+    }
+    const sx = L.kx, sy = L.ky;
+    stage.style.transform = sx === sy ? `scale(${sx})` : `scale(${sx}, ${sy})`;
     // 外层容器精确等于缩放后尺寸并居中，多余的零头（不足 1px）不再显黑边
-    wrap.style.width = Math.ceil(p.designW * k) + 'px';
-    wrap.style.height = Math.ceil(p.designH * k) + 'px';
-    this._fitK = k;
+    wrap.style.width = Math.ceil(L.cw * sx) + 'px';
+    wrap.style.height = Math.ceil(L.ch * sy) + 'px';
+    this._fitK = sx;
+    this._fitKY = sy;
     this.layoutInputs();
   },
 
@@ -154,9 +251,14 @@ const Preview = {
         this.close();
       }
     });
-    // 浏览器窗口变化时重新贴合
+    // 浏览器窗口变化：expand 模式下画布尺寸依赖视口，必须整场景重排才能铺满
+    let rzTimer = 0;
     window.addEventListener('resize', () => {
-      if (!document.getElementById('previewMask').classList.contains('hidden')) this.fitStage();
+      if (document.getElementById('previewMask').classList.contains('hidden')) return;
+      clearTimeout(rzTimer);
+      rzTimer = setTimeout(() => {
+        if (!document.getElementById('previewMask').classList.contains('hidden')) this.renderScene();
+      }, 80);
     });
   },
 };

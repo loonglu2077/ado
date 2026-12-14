@@ -727,24 +727,26 @@ def run_window(url: str, width: int, height: int, devtools: bool = False,
         return DESIGN_W, DESIGN_H
 
     def _debug_client_size(dw: int, dh: int) -> tuple[int, int]:
-        """客户区尺寸 = 工程设计尺寸（1:1 像素映射，缩放系数 1，四边无黑边）。
+        """调试窗口客户区尺寸：按工程设计比例，尽量放大到屏幕可用区域。
 
-        只有屏幕可用区域装不下时才整体等比缩小，绝不改变宽高比，
-        否则预览会出现上下或左右的黑边（等比缩放必然留白）。
+        设计尺寸（如 390×867）只是最小可视基准，不是窗口上限；
+        按设计宽高比放大后，预览等比铺满、四边无黑边，控件也不会被拉伸变形。
+        窗口比例由用户手动改变时，前端 expand 适配会扩展画布继续铺满。
         """
         screen = QApplication.primaryScreen()
         avail = screen.availableGeometry() if screen else None
         if avail is None or avail.width() <= 0 or avail.height() <= 0:
             return dw, dh
-        # 预留标题栏/任务栏余量，避免窗口超出屏幕被系统压缩尺寸
-        k = min(1.0, avail.width() * 0.96 / dw, avail.height() * 0.92 / dh)
+        # 预留标题栏/边框/任务栏余量，避免窗口超出屏幕被系统压缩尺寸
+        k = min(avail.width() * 0.96 / dw, avail.height() * 0.90 / dh)
+        k = max(k, 0.4)                     # 下限：屏幕极小时也保留可用窗口
         return max(1, round(dw * k)), max(1, round(dh * k))
 
     def _fit_debug_client_area(v: QWebEngineView, dw: int, dh: int) -> None:
         """把窗口客户区（不含标题栏/边框）精确设成目标尺寸。
 
-        网页按客户区等比缩放，只有客户区本身等于设计尺寸时才 1:1 铺满、
-        四边无黑边。窗口外框含标题栏和边框，直接用客户区尺寸开窗会矮一截，
+        目标尺寸按设计宽高比放大到屏幕可用区域；前端 expand 适配据此铺满。
+        窗口外框含标题栏和边框，直接用客户区尺寸开窗会矮一截，
         故这里补上 frameGeometry 与 geometry 的差值。
         """
         want_w, want_h = _debug_client_size(dw, dh)
@@ -775,7 +777,7 @@ def run_window(url: str, width: int, height: int, devtools: bool = False,
             v.setWindowTitle("123IDE 调试")
             if icon.is_file():
                 v.setWindowIcon(QIcon(str(icon)))
-            # 窗口按工程设计尺寸开：客户区 1:1 等于设计尺寸时预览铺满、四边无黑边
+            # 窗口按工程设计宽高比尽量放大到屏幕；前端 expand 适配把画布铺满
             win_w, win_h = _debug_client_size(dw, dh)
             v.resize(win_w, win_h)
             for seq in ("F5", "Ctrl+R"):
