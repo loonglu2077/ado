@@ -37,10 +37,6 @@ Object.assign(Panels, {
 
   renderProjectProps(body) {
     const p = State.project;
-    const sceneTypeOpts = [
-      ['goto', '整屏场景（goto:切换）'],
-      ['overlay', '弹窗场景（overlay:叠加）'],
-    ].map(([v, t]) => `<option value="${v}" ${curScene().sceneType === v ? 'selected' : ''}>${t}</option>`).join('');
     body.innerHTML = `
       <div class="pp-section-title">工程设置</div>
       <div class="pp-row"><label>工程ID</label><input type="text" id="ppProjId" value="${escapeHTML(p.id || '')}" readonly title="创建工程时自动生成，不可修改"></div>
@@ -52,7 +48,6 @@ Object.assign(Panels, {
           <option value="fit" ${p.fitMode === 'fit' ? 'selected' : ''}>fit（完整显示，可能有黑边）</option>
           <option value="stretch" ${p.fitMode === 'stretch' ? 'selected' : ''}>stretch（拉伸变形）</option>
         </select></div>
-      <div class="pp-row"><label>场景类型</label><select id="ppSceneType">${sceneTypeOpts}</select></div>
       <div class="pp-hint">设计分辨率是布局基准：横屏游戏用 1280×720，竖屏手游用 720×1280。<br><br>选中节点后此处显示节点属性。</div>`;
 
     const bindNum = (id, fn) => {
@@ -65,9 +60,6 @@ Object.assign(Panels, {
     bindNum('ppDesignH', v => State.project.designH = v);
     document.getElementById('ppFitMode').addEventListener('change', e => {
       pushUndo(); State.project.fitMode = e.target.value; markDirty();
-    });
-    document.getElementById('ppSceneType').addEventListener('change', e => {
-      pushUndo(); curScene().sceneType = e.target.value; markDirty();
     });
   },
 
@@ -82,6 +74,7 @@ Object.assign(Panels, {
     const color = (key, val) => `<input type="color" data-prop="${key}" value="${val}">`;
     const check = (key, val) => `<input type="checkbox" data-prop="${key}" ${val ? 'checked' : ''}>`;
     const select = (key, val, opts) => `<select data-prop="${key}">${opts.map(([v, t]) => `<option value="${v}" ${String(val) === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+    const pair = (l1, i1, l2, i2) => `<div class="pp-row pp-pair"><label>${l1}</label><span class="pp-cell">${i1}</span><label>${l2}</label><span class="pp-cell">${i2}</span></div>`;
 
     switch (n.type) {
       case 'label':
@@ -129,7 +122,6 @@ Object.assign(Panels, {
         const opts = [['', '（无）']].concat(State.project.assets.map(a => [a.id, a.name]));
         const scripts = State.project.scripts || [];
         const sOpts = [['', '（无）']].concat(scripts.map(s => [s.id, s.name]));
-        const pair = (l1, i1, l2, i2) => `<div class="pp-row"><label>${l1}</label>${i1}<label style="flex:0 0 auto">${l2}</label>${i2}</div>`;
         extra = row('自动播放', check('autoplay', P.autoplay))
           + row('雪碧图', select('src', P.src, opts))
           + pair('列数', num('cols', P.cols), '行数', num('rows', P.rows))
@@ -137,6 +129,16 @@ Object.assign(Panels, {
           + pair('缩放', num('scale', P.scale != null ? P.scale : 1), '翻转', select('flip', P.flip || '', [['', '无'], ['x', '水平'], ['y', '垂直'], ['xy', '水平+垂直']]))
           + row('战斗标记', select('faction', P.faction || 'neutral', [['ally', '我方'], ['enemy', '敌方'], ['neutral', '中立']]))
           + row('行为脚本', select('script', P.script || '', sOpts) + '<button class="tb-btn" id="ppImportScript" style="flex:0 0 auto;padding:5px 10px" title="导入运行目录下的 js 脚本">导入</button>');
+        break;
+      }
+      case 'spritesheet': {
+        const opts = [['', '（无）']].concat(State.project.assets.map(a => [a.id, a.name]));
+        extra = row('自动播放', check('autoplay', P.autoplay))
+          + row('资源', select('src', P.src, opts))
+          + pair('列数', num('cols', P.cols), '行数', num('rows', P.rows))
+          + pair('总帧数', num('frames', P.frames != null ? P.frames : 4), '帧率', num('fps', P.fps != null ? P.fps : 8))
+          + pair('缩放', num('scale', P.scale != null ? P.scale : 1), '翻转', select('flip', P.flip || '', [['', '无'], ['x', '水平'], ['y', '垂直'], ['xy', '水平+垂直']]))
+          + row('填充方式', select('fit', P.fit || 'contain', [['contain', 'contain 完整'], ['cover', 'cover 裁剪']]));
         break;
       }
       case 'container': {
@@ -269,7 +271,6 @@ Object.assign(Panels, {
         const opts = [['', '（无）']].concat(State.project.assets.map(a => [a.id, a.name]));
         const scripts = State.project.scripts || [];
         const sOpts = [['', '（无）']].concat(scripts.map(s => [s.id, s.name]));
-        const pair = (l1, i1, l2, i2) => `<div class="pp-row"><label>${l1}</label>${i1}<label style="flex:0 0 auto">${l2}</label>${i2}</div>`;
         extra = row('自动播放', check('autoplay', P.autoplay))
           + row('图片资源', select('src', P.src || '', opts))
           + pair('列数', num('cols', P.cols), '行数', num('rows', P.rows))

@@ -37,6 +37,40 @@ const PixiRender = (function () {
     img.src = url;
   }
 
+  /* 雪碧图自动裁掉末尾空白格：统计最后一个含不透明像素的格子序号
+   * 常见图集 cols*rows 大于实际帧数（末尾留空），若不裁掉，自动播放会闪空白帧 */
+  function nonEmptyFrameCount(tex, cols, rows) {
+    const capacity = cols * rows;
+    try {
+      const res = tex.source && tex.source.resource;
+      if (!res) return capacity;
+      const key = cols + 'x' + rows;
+      if (tex.__frameTrim && tex.__frameTrim.key === key) return tex.__frameTrim.count;
+      const cvs = document.createElement('canvas');
+      cvs.width = tex.width; cvs.height = tex.height;
+      const ctx = cvs.getContext('2d', { willReadFrequently: true });
+      if (!ctx) return capacity;
+      ctx.drawImage(res, 0, 0, tex.width, tex.height);
+      const fw = Math.floor(tex.width / cols), fh = Math.floor(tex.height / rows);
+      let last = 0;
+      for (let i = 0; i < capacity; i++) {
+        const sx = (i % cols) * fw, sy = Math.floor(i / cols) * fh;
+        const data = ctx.getImageData(sx, sy, Math.max(1, fw), Math.max(1, fh)).data;
+        let any = false;
+        for (let j = 3; j < data.length; j += 4) {
+          if (data[j] > 12) { any = true; break; }
+        }
+        if (any) last = i + 1;
+      }
+      const count = Math.max(1, last);
+      tex.__frameTrim = { key, count };
+      return count;
+    } catch (e) {
+      // 跨域图片导致 canvas 被污染时，退回完整格数
+      return capacity;
+    }
+  }
+
   /* ---------- 2D canvas 绘制纹理缓存 / 文本（复用 RenderKit，见 render-kit.js） ---------- */
   const canvasTex = RenderKit.canvasTex, txt = RenderKit.txt;
 
@@ -395,6 +429,80 @@ const PixiRender = (function () {
             addTicker(view, () => {
               const i = Math.floor((performance.now() - t0) / 1000 * fps) % frames;
               if (i !== last) { last = i; t2.text = String(i + 1); layout(); }
+            });
+          }
+        }
+        break;
+      }
+
+      case 'spritesheet': {
+        const cols = Math.max(1, p.cols | 0 || 1);
+        const rows = Math.max(1, p.rows | 0 || 1);
+        const capacity = cols * rows;
+        let total = Math.max(1, Math.min(capacity, p.frames | 0 || capacity));
+        let frame = Math.max(0, Math.min(total - 1, p.frame | 0 || 0));
+        const fps = Math.max(1, Math.min(60, +p.fps || 8));
+        const scale = Math.max(.05, +p.scale || 1);
+        const flip = String(p.flip || '');
+        const fx = flip.includes('x') ? -1 : 1, fy = flip.includes('y') ? -1 : 1;
+        const url = p.src ? assetSrc(p.src) : '';
+        if (url) {
+          loadTexture(url, tex => {
+            if (view.destroyed) return;
+            tex.source.scaleMode = 'nearest';
+            // 末尾空白格不参与播放（列数×行数可能大于实际帧数）
+            const actual = nonEmptyFrameCount(tex, cols, rows);
+            if (actual < total) {
+              total = actual;
+              frame = Math.min(frame, total - 1);
+            }
+            const fw = tex.width / cols, fh = tex.height / rows;
+            const frameTexs = [];
+            for (let i = 0; i < total; i++) {
+              frameTexs.push(new PIXI.Texture({
+                source: tex.source,
+                frame: new PIXI.Rectangle((i % cols) * fw, Math.floor(i / cols) * fh, fw, fh),
+              }));
+            }
+            const sp = new PIXI.Sprite(frameTexs[frame]);
+            sp.anchor.set(.5);
+            sp.x = w / 2; sp.y = h / 2;
+            const fit = p.fit === 'cover'
+              ? Math.max(w / fw, h / fh)
+              : Math.min(w / fw, h / fh);
+            sp.scale.set(fit * scale * fx, fit * scale * fy);
+            view.addChild(sp);
+            if (p.autoplay && total > 1) {
+              const t0 = performance.now();
+              let last = frame;
+              addTicker(view, () => {
+                const i = Math.floor((performance.now() - t0) / 1000 * fps) % total;
+                if (i !== last) { last = i; sp.texture = frameTexs[i]; }
+              });
+            }
+          });
+        } else if (!runMode) {
+          // 未选贴图时的编辑器占位（虚线框 + 「雪碧图」/帧序号）：成品里不画
+          const g = new PIXI.Graphics();
+          fillRoundRect(g, 0, 0, w, h, 0, 0xffffff, .06);
+          dashedRect(g, 0, 0, w, h, 1, 0x8a90a5, 1, 4, 3);
+          view.addChild(g);
+          const row = new PIXI.Container();
+          const t1 = txt('雪碧图 ', { size: 12, color: '#9aa1b5' });
+          const t2 = txt(String(frame + 1), { size: 12, color: '#ffd76a' });
+          const t3 = txt('/' + total + '帧', { size: 12, color: '#9aa1b5' });
+          row.addChild(t1, t2, t3);
+          view.addChild(row);
+          t2.x = t1.width + 3;
+          t3.x = t2.x + t2.width + 3;
+          row.x = (w - (t3.x + t3.width)) / 2;
+          row.y = (h - t1.height) / 2;
+          if (p.autoplay && total > 1) {
+            const t0 = performance.now();
+            let last = frame;
+            addTicker(view, () => {
+              const i = Math.floor((performance.now() - t0) / 1000 * fps) % total;
+              if (i !== last) { last = i; t2.text = String(i + 1); }
             });
           }
         }

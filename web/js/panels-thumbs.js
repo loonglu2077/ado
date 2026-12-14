@@ -72,6 +72,7 @@ Object.assign(Panels, {
         case 'label': case 'marquee': case 'richtext': return 'rgba(255,255,255,.75)';
         case 'image': return 'rgba(140,150,180,.45)';
         case 'sprite': return 'rgba(170,130,220,.5)';
+        case 'spritesheet': return 'rgba(170,130,220,.5)';
         case 'particle': case 'svgpath': return 'rgba(255,215,106,.5)';
         case 'chatbox': return 'rgba(0,0,0,.65)';
         case 'navbar': return '#202742';
@@ -98,6 +99,23 @@ Object.assign(Panels, {
         if (url) {
           const img = new Image();
           img.onload = () => g.drawImage(img, n.x * k, n.y * k, n.w * k, n.h * k);
+          img.src = url;
+        }
+      }
+      if (n.type === 'spritesheet' && n.props.src) {
+        const url = assetUrl(n.props.src);
+        if (url) {
+          const img = new Image();
+          img.onload = () => {
+            const cols = Math.max(1, n.props.cols | 0 || 1);
+            const rows = Math.max(1, n.props.rows | 0 || 1);
+            const capacity = cols * rows;
+            const total = Math.max(1, Math.min(capacity, n.props.frames | 0 || capacity));
+            const frame = Math.max(0, Math.min(total - 1, n.props.frame | 0 || 0));
+            const fw = img.width / cols, fh = img.height / rows;
+            const sx = (frame % cols) * fw, sy = Math.floor(frame / cols) * fh;
+            g.drawImage(img, sx, sy, fw, fh, n.x * k, n.y * k, n.w * k, n.h * k);
+          };
           img.src = url;
         }
       }

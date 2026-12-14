@@ -14,6 +14,7 @@ const WIDGET_DEFS = {
   image:      { label: '图片',   en: 'Image',       cat: 'base', w: 120, h: 120, props: { src: '', fit: 'contain' } },
   nineslice:  { label: '九宫格', en: 'NineSlice',   cat: 'base', w: 160, h: 120, props: { src: '', border: 2 } },
   sprite:     { label: '动画',   en: 'Sprite',      cat: 'base', w: 120, h: 120, props: { src: '', cols: 4, rows: 1, frames: 4, fps: 8, autoplay: true, scale: 1, flip: '', faction: 'neutral', script: '' } },
+  spritesheet:{ label: '雪碧图', en: 'SpriteSheet', cat: 'base', w: 120, h: 120, props: { src: '', cols: 4, rows: 1, frames: 4, frame: 0, autoplay: true, fps: 8, fit: 'contain', scale: 1, flip: '' } },
   particle:   { label: '粒子',   en: 'Particle',    cat: 'base', w: 200, h: 200, props: { src: '', mode: 'fountain', count: 30, size: 6, speed: 1, color: '#ffd76a' } },
   button:     { label: '按钮',   en: 'Button',      cat: 'base', w: 96,  h: 32, props: { text: '按钮', color: '#ffffff', bg: '#2e6bd6', size: 14, action: 'none', gotoScene: '', toastText: '', script: '' } },
 

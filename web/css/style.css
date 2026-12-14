@@ -477,6 +477,11 @@ input, select { font-family: inherit; color: var(--text); }
   margin-bottom: 9px; gap: 8px;
 }
 .pp-row label { flex: 0 0 62px; color: var(--text-dim); font-size: 12.5px; }
+.pp-row.pp-pair label { flex: 0 0 62px; }
+.pp-pair .pp-cell { flex: 1 1 0; min-width: 0; display: flex; }
+.pp-pair .pp-cell > input[type=text],
+.pp-pair .pp-cell > input[type=number],
+.pp-pair .pp-cell > select { flex: 1 1 0; width: 0; min-width: 0; }
 .pp-row input[type=text], .pp-row input[type=number], .pp-row select, .pp-row textarea {
   flex: 1 1 auto; min-width: 0;
   padding: 6px 8px;
