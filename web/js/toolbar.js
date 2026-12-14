@@ -593,7 +593,16 @@ loadExternalScripts().then(() => {
       skill: () => openTool('skill_manager.html', '技能管理'),
       battle: () => openTool('battle_manager.html', '战斗规则'),
       task: () => openTool('task_manager.html', '任务链编辑'),
-      phone: () => openTool('phone_preview.html', '真机扫码预览'),
+      phone: () => {
+        // 手机预览读的是磁盘上的 projects/<id>/project.json，先把还在防抖里
+        // 没发出去的改动写掉，再打开工具页，否则看到的是上一版画面。
+        const open = () => openTool('phone_preview.html', '真机扫码预览');
+        if (typeof Projects !== 'undefined' && Projects.saveCurrentNow) {
+          Projects.saveCurrentNow().then(open, open);
+        } else {
+          open();
+        }
+      },
       aigen: () => openTool('ani_maker.html', 'AI 生图工具'),
     };
     // 未实现模块的占位说明（全部模块已落地，暂无占位）

@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>123IDE</title>
-<link rel="stylesheet" href="css/style.css?v=202612121300">
+<link rel="stylesheet" href="css/style.css?v=202612142245">
 </head>
 <body>
 <div id="app">
@@ -229,7 +229,7 @@
       </div>
       <div id="aiMessages" class="ai-messages"></div>
       <div class="ai-input-bar">
-        <textarea id="aiInput" rows="2" placeholder="描述你想要的界面或改动…  回车发送，Shift+Enter 换行"></textarea>
+        <textarea id="aiInput" rows="2" placeholder="描述你想要的界面或改动…（支持粘贴图片）  回车发送，Shift+Enter 换行"></textarea>
         <div class="ai-input-toolbar">
           <div id="aiModelPop" class="ai-model-pop hidden">
             <div class="ai-pop-tabs">
@@ -9995,29 +9995,29 @@ window.__TOOL_PAGES__ = (function () {
 })();
 </script>
 <script src="vendor/pixi.min.js"></script>
-<script src="js/data.js?v=202612140002"></script>
+<script src="js/data.js?v=202612150010"></script>
 <script src="js/widgets-data.js?v=202612140002"></script>
 <script src="js/pathfind.js?v=202612140002"></script>
-<script src="js/state.js?v=202612140002"></script>
+<script src="js/state.js?v=202612142500"></script>
 <script src="js/richtext-markup.js?v=202612140002"></script>
 <script src="js/render.js?v=202612140002"></script>
 <script src="js/render-kit.js?v=202612140002"></script>
-<script src="js/pixi-render.js?v=202612140002"></script>
+<script src="js/pixi-render.js?v=202612142400"></script>
 <script src="js/canvas.js?v=202612140002"></script>
 <script src="js/canvas-interactions.js?v=202612140002"></script>
-<script src="js/panels.js?v=202612140002"></script>
+<script src="js/panels.js?v=202612142510"></script>
 <script src="js/panels-prefab.js?v=202612140002"></script>
 <script src="js/panels-hierarchy.js?v=202612140002"></script>
-<script src="js/panels-props.js?v=202612140002"></script>
+<script src="js/panels-props.js?v=202612150010"></script>
 <script src="js/panels-thumbs.js?v=202612140002"></script>
 <script src="js/toolbar.js?v=202612140002"></script>
 <script src="js/backup.js?v=202612140002"></script>
-<script src="js/projects.js?v=202612140002"></script>
-<script src="js/preview.js?v=202612140002"></script>
-<script src="js/preview-interactions.js?v=202612140002"></script>
+<script src="js/projects.js?v=202612142500"></script>
+<script src="js/preview.js?v=202612150010"></script>
+<script src="js/preview-interactions.js?v=202612150010"></script>
 <script src="js/preview-fx.js?v=202612140002"></script>
 <script src="js/statusbar.js?v=202612140002"></script>
-<script src="js/ai-agent.js?v=202612140002"></script>
+<script src="js/ai-agent.js?v=202612150010"></script>
 <script>
 // 工具页面使用 iframe 隔离 DOM 和全局变量，入口统一保持在 index.html
 // 工具页 HTML 已内嵌在本文件中（见上方 __TOOL_PAGES__ 数据块），不再请求单独的 html 文件
@@ -10039,19 +10039,46 @@ function openTool(url, title) {
   const workspace = document.getElementById('toolWorkspace');
   const frame = document.getElementById('toolWorkspaceFrame');
   const page = (window.__TOOL_PAGES__ || {})[url];
+  // 同一个工具页被再次打开（典型：编辑完再点一次「手机」）时浏览器不会重新
+  // 导航，文档还停在旧画面上。记住这一点，下面强制重建文档。
+  const wasOpen = !workspace.classList.contains('hidden') && frame.dataset.toolUrl === url;
   document.getElementById('toolWorkspaceTitle').textContent = title || '工具';
   syncToolWorkspaceBounds();
   workspace.classList.remove('hidden');
   if (page) {
     frame.removeAttribute('src');
-    frame.srcdoc = page;
+    // srcdoc 赋相同字符串时浏览器不保证重新导航。先清空、下一帧再写，
+    // 两次赋值之间隔开才能真正重建文档（同一帧内连续赋值会被合并成一次）。
+    if (wasOpen) {
+      frame.srcdoc = '';
+      requestAnimationFrame(() => { frame.srcdoc = page; });
+    } else {
+      frame.srcdoc = page;
+    }
   } else {
     frame.removeAttribute('srcdoc');
-    frame.src = url;
+    frame.src = wasOpen ? 'about:blank' : url;
+    if (wasOpen) requestAnimationFrame(() => { frame.src = url; });
   }
+  frame.dataset.toolUrl = url;
 }
 function closeTool() {
   const frame = document.getElementById('toolWorkspaceFrame');
+  // 工具页可能改过工程（脚本管理、变量管理等都写 localStorage），
+  // 返回主界面时立刻落盘，别让改动停在防抖里。
+  if (window.State && State.project && typeof Projects !== 'undefined' && Projects.saveCurrentNow) {
+    // 工具页写的是 localStorage，主界面内存里的 State.project 可能还是旧的：
+    // 先从 localStorage 重新读回，再落盘，避免用旧数据覆盖工具页的改动。
+    try {
+      const raw = localStorage.getItem('idle-game-ide-project-v1');
+      if (raw) {
+        const disk = JSON.parse(raw);
+        if (disk && disk.id === State.project.id) State.project = migrateProject(disk);
+      }
+    } catch (e) { /* 解析失败就按内存里的存 */ }
+    Projects.saveCurrentNow();
+    if (typeof App !== 'undefined' && App.refreshAll) App.refreshAll();
+  }
   frame.removeAttribute('srcdoc');
   frame.src = 'about:blank';
   document.getElementById('toolWorkspace').classList.add('hidden');
@@ -10073,6 +10100,6 @@ window.addEventListener('DOMContentLoaded', () => {
   }
 });
 </script>
-<script src="js/main.js?v=202612140002"></script>
+<script src="js/main.js?v=202612142500"></script>
 </body>
 </html>

@@ -110,8 +110,10 @@ if (tm && el) {
     pts.unshift({ x: cx0, y: cy0 });
 
     // 白色虚线画进瓦片地图视图（坐标相对地图，需 PIXI 预览环境）
+    // 虚线是调试可视化：只在 IDE 预览里出现。成品运行包由 runtime-boot.js
+    // 设置 __GAME_RUNTIME__，此时不画，但寻路与移动逻辑照常执行。
     var tv = ctx.getView ? ctx.getView(tm.id) : null;
-    if (tv && ctx.PIXI) {
+    if (tv && ctx.PIXI && !(typeof __GAME_RUNTIME__ !== 'undefined' && __GAME_RUNTIME__)) {
       var g = new ctx.PIXI.Graphics();
       var DASH = 6, GAP = 5;
       for (var i = 0; i < pts.length - 1; i++) {

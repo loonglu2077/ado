@@ -59,6 +59,29 @@ Object.assign(Preview, {
       inp.style.height = (r.h * ky) + 'px';
       inp.style.fontSize = Math.max(8, Math.round((inp.__fs || 13) * k)) + 'px';
     });
+    this.syncDomInputs();
+  },
+
+  /** DOM 输入框跟随 PIXI 视图可见性：自身或任一父容器隐藏时同步隐藏，避免穿透过上层界面 */
+  syncDomInputs() {
+    if (!this.domInputs || !this.domInputs.length || !this.root) return;
+    this.domInputs.forEach(inp => {
+      const node = inp.__node;
+      let vis = true;
+      if (node) {
+        let cur = PixiRender.getView(this.root, node.id);
+        if (!cur) vis = false;
+        let guard = 0;
+        while (cur && cur !== this.app.stage && guard++ < 120) {
+          if (cur.visible === false) { vis = false; break; }
+          cur = cur.parent;
+        }
+      }
+      if (inp.__shown !== vis) {
+        inp.__shown = vis;
+        inp.style.display = vis ? '' : 'none';
+      }
+    });
   },
 
   /** 惯性滚动控制器（bag 纵向 / hlist 横向共用）
@@ -182,12 +205,18 @@ Object.assign(Preview, {
         v.on('pointerupoutside', () => setPressed(false));
         v.on('pointertap', () => {
           const act = node.props.action;
-          if (act === 'goto' && node.props.gotoScene) {
-            const target = sceneByName(node.props.gotoScene);
+          if (act === 'goto') {
+            const gn = node.props.gotoScene;
+            const target = gn ? sceneByName(gn) : null;
             if (target) { this.curSceneId = target.id; this.renderScene(); }
-            else toast('目标场景不存在：' + node.props.gotoScene);
+            else toast(gn ? ('目标场景不存在：' + gn) : '未绑定目标界面');
           } else if (act === 'toast') {
-            toast(node.props.text || '按钮点击');
+            toast(node.props.toastText || node.props.text || '按钮点击', 2600);
+          } else if (act === 'script') {
+            if (!node.props.script) { toast('未绑定脚本'); return; }
+            const sc = (State.project.scripts || []).find(x => x.id === node.props.script);
+            if (!sc) { toast('脚本不存在'); return; }
+            this.runNodeScript(node, sc, scene);
           } else {
             toast('点击了「' + (node.props.text || node.name) + '」');
           }
@@ -203,12 +232,16 @@ Object.assign(Preview, {
           const i = nb.items.findIndex(it => lp.x >= it.x && lp.x <= it.x + it.w);
           if (i < 0) return;
           const name = nb.items[i].label;
-          // 尝试跳到同名场景（如 背包/商城→商店）
-          const target = sceneByName(name) || sceneByName(name === '商城' ? '商店' : name === '首页' ? '主界面' : name);
+          const links = node.props.navLinks || {};
+          const bound = links[name];
+          // 优先跳转属性面板绑定的界面；未绑定时沿用按同名场景猜测
+          const target = bound
+            ? sceneByName(bound)
+            : (sceneByName(name) || sceneByName(name === '商城' ? '商店' : name === '首页' ? '主界面' : name));
           if (target) { this.curSceneId = target.id; this.renderScene(); }
           else {
             nb.setActive(i);
-            toast('导航：' + name);
+            toast(bound ? ('目标界面不存在：' + bound) : ('导航：' + name));
           }
         });
       }
@@ -217,10 +250,28 @@ Object.assign(Preview, {
         const tb = v.__tabs;
         v.eventMode = 'static';
         v.cursor = 'pointer';
+        // 每个页签项绑定一个容器：激活页签显示其容器，其余已绑定的容器隐藏
+        const tabItems = String(node.props.items || '').split(',').map(s => s.trim()).filter(Boolean);
+        const links = node.props.tabLinks || {};
+        const applyBinding = idx => {
+          const targetId = links[tabItems[idx]] || '';
+          Object.keys(links).forEach(label => {
+            const cid = links[label];
+            if (!cid) return;
+            const pv = PixiRender.getView(this.root, cid);
+            if (pv) pv.visible = (cid === targetId);
+          });
+        };
+        let activeIdx = Number(node.props.active) | 0;
+        if (!(activeIdx >= 0 && activeIdx < tabItems.length)) activeIdx = 0;
+        applyBinding(activeIdx);
         v.on('pointertap', e => {
           const lp = v.toLocal(e.global);
           const i = tb.items.findIndex(it => lp.x >= it.x && lp.x <= it.x + it.w);
-          if (i >= 0) tb.setActive(i);
+          if (i >= 0) {
+            tb.setActive(i);
+            applyBinding(i);
+          }
         });
       }
 
@@ -367,6 +418,29 @@ Object.assign(Preview, {
         });
       }
     });
+  },
+
+  /** 只让可交互节点及其祖先参与 PIXI 命中测试。
+   * PIXI 8 的 EventBoundary 会把 stage 的 eventMode='static' 一直向子级继承，
+   * 导致 passive 的精灵/文本/Graphics 只要轮廓包含点击点就返回空的命中数组，
+   * 并提前终止同级遍历，把真正位于下层的按钮 / 页签 / 复选框的点击吞掉。
+   * 因而在所有交互绑定、脚本、寻路视图都建好后，把没有交互后代且自身不可交互的
+   * 纯展示视图统一设为 eventMode='none'，让命中测试继续遍历到可交互兄弟节点。 */
+  pruneDecorativeHitTargets() {
+    if (!this.root || !this.root.children) return;
+    const visit = (v, underInteractive) => {
+      const selfInteractive = v.eventMode === 'static' || v.eventMode === 'dynamic';
+      let anyInteractive = selfInteractive;
+      if (v.interactiveChildren && v.children) {
+        for (const child of v.children) {
+          if (visit(child, underInteractive || selfInteractive)) anyInteractive = true;
+        }
+      }
+      if (!anyInteractive && !underInteractive) v.eventMode = 'none';
+      return anyInteractive;
+    };
+    // preview root 自身保持 passive；只处理场景内的子视图
+    for (const child of this.root.children) visit(child, false);
   },
 
 });

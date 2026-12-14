@@ -41,13 +41,14 @@ Object.assign(Preview, {
     });
     const path = PathFind.astar(toCell(cx0, cy0), toCell(goal.x + goal.w / 2, goal.y + goal.h / 2), cols, rows, passable);
     if (!path) { toast('寻路失败：终点被障碍阻断'); return; }
+    // 白色虚线画进瓦片地图视图（坐标相对地图，层级在主角下方）
+    // 调试可视化：成品运行包（__GAME_RUNTIME__）里不画，但寻路与移动照常
     const tv = PixiRender.getView(this.root, tm.id);
     const hv = PixiRender.getView(this.root, hero.id);
     if (!tv || !hv || path.length < 2) return;
     // 路径点：碰撞参考当前中心 -> 逐个格子中心（舞台坐标）
     const pts = path.map(p => ({ x: tm.x + p.c * cell + cell / 2, y: tm.y + p.r * cell + cell / 2 }));
     pts.unshift({ x: cx0, y: cy0 });
-    // 白色虚线画进瓦片地图视图（坐标相对地图，层级在主角下方）
     const g = new PIXI.Graphics();
     const DASH = 6, GAP = 5;
     for (let i = 0; i < pts.length - 1; i++) {
@@ -61,7 +62,8 @@ Object.assign(Preview, {
       }
     }
     g.stroke({ width: 2, color: 0xffffff, alpha: .9, cap: 'round' });
-    tv.addChild(g);
+    if (typeof __GAME_RUNTIME__ === 'undefined' || !__GAME_RUNTIME__) tv.addChild(g);
+    else g.destroy();
     // 沿路径匀速移动（子节点随容器视图嵌套跟随）
     const SPEED = 3;                       // px/帧，约 180px/s
     let seg = 0, prog = 0;

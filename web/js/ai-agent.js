@@ -12,6 +12,7 @@ const AiAgent = {
   history: [],        // { role:'user'|'assistant', text, ops? }
   sessions: [],       // { id, title, history:[], ts }
   _curSessionId: null,
+  _pendingImages: [], // 输入框里待发送的图片（dataURL）
   busy: false,
   _popTab: 'custom',
   PRESETS: [
@@ -54,7 +55,17 @@ const AiAgent = {
       if (Array.isArray(arr)) this.sessions = arr;
     } catch (e) { /* 忽略损坏数据 */ }
   },
-  _saveSessions() { localStorage.setItem(this.SESS_KEY, JSON.stringify(this.sessions)); },
+  _saveSessions() {
+    try { localStorage.setItem(this.SESS_KEY, JSON.stringify(this.sessions)); }
+    catch (e) {
+      // 图片占空间：先丢弃非当前会话的图片，再尝试写入
+      this.sessions.forEach(s => {
+        if (s.id === this._curSessionId) return;
+        (s.history || []).forEach(m => { if (m.images) delete m.images; });
+      });
+      try { localStorage.setItem(this.SESS_KEY, JSON.stringify(this.sessions)); } catch (e2) { /* 忽略配额错误 */ }
+    }
+  },
 
   _active() { return (this.cfg.models || []).find(m => m.id === this.cfg.activeId) || null; },
   _configured() { const m = this._active(); return !!(m && m.baseURL && m.apiKey && m.name); },
@@ -74,6 +85,19 @@ const AiAgent = {
     input.addEventListener('keydown', e => {
       if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); this.send(); }
     });
+    input.addEventListener('paste', e => this._onPaste(e));
+    // 待发送图片预览条（插在输入框上方）
+    const attachBar = document.createElement('div');
+    attachBar.id = 'aiAttachBar';
+    attachBar.className = 'ai-attach-bar hidden';
+    input.parentNode.insertBefore(attachBar, input);
+    attachBar.addEventListener('click', e => {
+      const del = e.target.closest('[data-ai-rm]');
+      if (!del) return;
+      this._pendingImages.splice(Number(del.dataset.aiRm), 1);
+      this._renderAttachBar();
+    });
+    this._attachBar = attachBar;
     // 模型选择弹出面板
     document.querySelectorAll('#aiModelPop .ai-pop-tab').forEach(t =>
       t.addEventListener('click', () => { this._popTab = t.dataset.tab; this._renderModelPop(); }));
@@ -99,12 +123,97 @@ const AiAgent = {
       const row = e.target.closest('[data-hid]');
       if (row) this._loadSession(row.dataset.hid);
     });
+    // 思考过程折叠 / 展开
+    document.getElementById('aiMessages').addEventListener('click', e => {
+      const head = e.target.closest('.ai-think-head');
+      if (!head) return;
+      const wrap = head.closest('.ai-think');
+      const msgEl = head.closest('.ai-msg');
+      if (!wrap) return;
+      const open = wrap.classList.toggle('open');
+      const m = msgEl ? this.history[Number(msgEl.dataset.i)] : null;
+      if (m) m._thinkOpen = open;
+    });
     document.addEventListener('mousedown', e => {
       const hp = document.getElementById('aiHistPop');
       if (!hp || hp.classList.contains('hidden')) return;
       if (hp.contains(e.target) || e.target.closest('#btnAiHistory')) return;
       this._closeHistPop();
     });
+  },
+
+  /* ---------------- 图片粘贴 ---------------- */
+  _onPaste(e) {
+    const cd = e.clipboardData;
+    if (!cd) return;
+    const files = [];
+    if (cd.items && cd.items.length) {
+      for (const it of cd.items) {
+        if (it.kind === 'file' && /^image\//.test(it.type)) {
+          const f = it.getAsFile();
+          if (f) files.push(f);
+        }
+      }
+    }
+    if (!files.length && cd.files && cd.files.length) {
+      for (const f of cd.files) if (/^image\//.test(f.type)) files.push(f);
+    }
+    if (!files.length) return;
+    e.preventDefault();
+    files.forEach(f => this._addImageFile(f));
+  },
+
+  _addImageFile(file) {
+    if (!file || !/^image\//.test(file.type)) return;
+    if (this._pendingImages.length >= 4) { toast('一次最多发送 4 张图片'); return; }
+    if (file.size > 12 * 1024 * 1024) { toast('图片过大（超过 12MB）'); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      let dataUrl = String(reader.result || '');
+      const img = new Image();
+      img.onload = () => {
+        const max = 1280;
+        let w = img.naturalWidth || img.width || 0;
+        let h = img.naturalHeight || img.height || 0;
+        if (!w || !h) { this._pushPendingImage(dataUrl); return; }
+        const scale = Math.min(1, max / Math.max(w, h));
+        if (scale < 1 || file.size > 800 * 1024) {
+          w = Math.max(1, Math.round(w * scale));
+          h = Math.max(1, Math.round(h * scale));
+          const cv = document.createElement('canvas');
+          cv.width = w; cv.height = h;
+          cv.getContext('2d').drawImage(img, 0, 0, w, h);
+          dataUrl = cv.toDataURL(/png/i.test(file.type) ? 'image/png' : 'image/jpeg', 0.85);
+        }
+        this._pushPendingImage(dataUrl);
+      };
+      img.onerror = () => toast('图片解析失败');
+      img.src = dataUrl;
+    };
+    reader.onerror = () => toast('读取图片失败');
+    reader.readAsDataURL(file);
+  },
+
+  _pushPendingImage(dataUrl) {
+    if (!dataUrl) return;
+    this._pendingImages.push(dataUrl);
+    this._renderAttachBar();
+    const input = document.getElementById('aiInput');
+    if (input) input.focus();
+  },
+
+  _renderAttachBar() {
+    const bar = this._attachBar || document.getElementById('aiAttachBar');
+    if (!bar) return;
+    if (!this._pendingImages.length) {
+      bar.classList.add('hidden');
+      bar.innerHTML = '';
+      return;
+    }
+    bar.classList.remove('hidden');
+    bar.innerHTML = this._pendingImages.map((src, i) =>
+      `<div class="ai-attach-item"><img src="${escapeHTML(src)}" alt="待发送图片"><button type="button" class="ai-attach-del" data-ai-rm="${i}" title="移除">×</button></div>`
+    ).join('');
   },
 
   /* ---------------- 面板开关 ---------------- */
@@ -264,8 +373,57 @@ const AiAgent = {
   },
 
   /* ---------------- 对话渲染 ---------------- */
+  /** 拆分正文里的 <think>…</think>（部分模型把思考写进 content） */
+  _splitThink(text) {
+    const s = String(text == null ? '' : text);
+    const m = s.match(/^\s*<think>([\s\S]*?)(?:<\/think>|$)/);
+    if (!m) return { reason: '', text: s };
+    return { reason: m[1], text: s.slice(m[0].length) };
+  },
+
+  _fmtDur(ms) {
+    if (!ms || ms < 0) return '';
+    if (ms < 1000) return '不到 1 秒';
+    return Math.round(ms / 1000) + ' 秒';
+  },
+
+  _msgHTML(m, idx) {
+    if (m.role === 'user') {
+      const imgs = (m.images && m.images.length)
+        ? `<div class="ai-imgs">${m.images.map(src => `<img src="${escapeHTML(src)}" alt="图片">`).join('')}</div>`
+        : '';
+      const txt = m.text ? escapeHTML(m.text).replace(/\n/g, '<br>') : '';
+      return `<div class="ai-msg user" data-i="${idx}"><div class="ai-bubble">${imgs}${txt ? `<div class="ai-text">${txt}</div>` : ''}</div></div>`;
+    }
+    const split = m.reason ? { reason: m.reason, text: m.text || '' } : this._splitThink(m.text || '');
+    const bodyText = split.text || '';
+    const streaming = !!m.streaming;
+    const thinkLabel = streaming
+      ? (bodyText ? '已完成思考' : '深度思考中…')
+      : ('已深度思考' + (m.thinkMs ? '（用时 ' + this._fmtDur(m.thinkMs) + '）' : ''));
+    const thinkOpen = streaming ? (m._thinkOpen !== false) : !!m._thinkOpen;
+    const thinkHTML = split.reason
+      ? `<div class="ai-think${thinkOpen ? ' open' : ''}${streaming ? ' streaming' : ''}">
+          <button type="button" class="ai-think-head">
+            <span class="ai-think-ico">🫧</span>
+            <span class="ai-think-label">${escapeHTML(thinkLabel)}</span>
+            <span class="ai-think-arrow">▾</span>
+          </button>
+          <div class="ai-think-body">${escapeHTML(split.reason).replace(/\n/g, '<br>')}</div>
+        </div>`
+      : '';
+    const text = bodyText
+      ? escapeHTML(bodyText).replace(/\n/g, '<br>')
+      : (streaming && !split.reason ? '<span class="ai-typing"><i></i><i></i><i></i></span>' : '');
+    const opsHTML = (m.ops && m.ops.length)
+      ? `<div class="ai-ops">${m.ops.map(o => `<span class="ai-op-chip">${escapeHTML(o)}</span>`).join('')}</div>`
+      : '';
+    return `<div class="ai-msg bot${streaming ? ' streaming' : ''}" data-i="${idx}"><div class="ai-bubble">${thinkHTML}${text ? `<div class="ai-text">${text}</div>` : ''}${opsHTML}</div></div>`;
+  },
+
   _render() {
     const box = document.getElementById('aiMessages');
+    if (!box) return;
     if (!this.history.length) {
       box.innerHTML = `<div class="ai-empty">
         <div class="ai-empty-ico">🤖</div>
@@ -274,16 +432,16 @@ const AiAgent = {
       </div>`;
       return;
     }
-    box.innerHTML = this.history.map(m => {
-      if (m.role === 'user') {
-        return `<div class="ai-msg user"><div class="ai-bubble">${escapeHTML(m.text).replace(/\n/g, '<br>')}</div></div>`;
-      }
-      const opsHTML = (m.ops && m.ops.length)
-        ? `<div class="ai-ops">${m.ops.map(o => `<span class="ai-op-chip">${escapeHTML(o)}</span>`).join('')}</div>`
-        : '';
-      return `<div class="ai-msg bot"><div class="ai-bubble">${escapeHTML(m.text || '').replace(/\n/g, '<br>')}${opsHTML}</div></div>`;
-    }).join('');
+    box.innerHTML = this.history.map((m, i) => this._msgHTML(m, i)).join('');
     box.scrollTop = box.scrollHeight;
+  },
+
+  _scheduleStreamRender() {
+    if (this._streamTimer) return;
+    this._streamTimer = setTimeout(() => {
+      this._streamTimer = null;
+      this._render();
+    }, 60);
   },
 
   _systemHint(text) {
@@ -307,63 +465,162 @@ const AiAgent = {
     if (this.busy) return;
     const input = document.getElementById('aiInput');
     const text = input.value.trim();
-    if (!text) return;
+    if (!text && !this._pendingImages.length) return;
     if (!this._configured()) {
       this._toggleModelPop();
       return;
     }
+    const images = this._pendingImages.slice();
+    this._pendingImages = [];
+    this._renderAttachBar();
     input.value = '';
-    this.history.push({ role: 'user', text });
+    this.history.push({ role: 'user', text, images: images.length ? images : undefined });
+    const msg = { role: 'assistant', text: '', reason: '', streaming: true, ts: Date.now() };
+    this.history.push(msg);
     this._render();
     this._setBusy(true);
+    let thinkStart = 0;
     try {
-      const content = await this.callLLM(text);
+      await this.callLLM(text, d => {
+        if (d.reasoning) {
+          if (!thinkStart) thinkStart = Date.now();
+          msg.reason += d.reasoning;
+        }
+        if (d.content) msg.text += d.content;
+        if (d.reasoning || d.content) this._scheduleStreamRender();
+      }, images);
+      msg.streaming = false;
+      if (msg.reason) msg.thinkMs = thinkStart ? Date.now() - thinkStart : 0;
+      // 兼容把思考写进正文 <think>…</think> 的模型
+      if (!msg.reason) {
+        const sp = this._splitThink(msg.text);
+        if (sp.reason) { msg.reason = sp.reason; msg.text = sp.text; }
+      }
+      const content = msg.text;
       let parsed = null;
       try { parsed = this._extractJSON(content); } catch (e) { /* 非结构化回复 */ }
       if (parsed && (parsed.operations || parsed.message)) {
         const summary = (parsed.operations && parsed.operations.length)
           ? this.applyOps(parsed.operations)
           : [];
-        this.history.push({ role: 'assistant', text: parsed.message || '已完成。', ops: summary });
-      } else {
-        // 未按协议返回：原样展示文本
-        this.history.push({ role: 'assistant', text: content });
+        msg.text = parsed.message || '已完成。';
+        msg.ops = summary;
       }
+      if (!msg.text) msg.text = '已完成。';
       this._render();
     } catch (e) {
-      this.history.push({ role: 'assistant', text: '请求失败：' + (e && e.message ? e.message : e) });
+      msg.streaming = false;
+      if (msg.reason) msg.thinkMs = thinkStart ? Date.now() - thinkStart : 0;
+      msg.text = (msg.text ? msg.text + '\n' : '') + '请求失败：' + (e && e.message ? e.message : e);
       this._render();
     } finally {
+      if (this._streamTimer) { clearTimeout(this._streamTimer); this._streamTimer = null; }
       this._setBusy(false);
       this._persistCurrent();
     }
   },
 
-  async callLLM(userText) {
+  async callLLM(userText, onDelta, images) {
     const active = this._active();
     const base = active.baseURL.replace(/\/+$/, '');
     const url = /\/chat\/completions$/.test(base) ? base : base + '/chat/completions';
     // 组装消息：系统提示（含最新工程快照）+ 最近对话历史
+    const prior = this.history.slice();
+    for (let i = prior.length - 1; i >= 0; i--) {
+      if (prior[i].streaming) { prior.splice(i, 1); break; }
+    }
+    if (prior.length && prior[prior.length - 1].role === 'user' && prior[prior.length - 1].text === userText) prior.pop();
     const msgs = [{ role: 'system', content: this._systemPrompt() }];
-    this.history.slice(-10).forEach(m => {
-      if (m.role === 'user') msgs.push({ role: 'user', content: m.text });
-      else if (m.role === 'assistant' && m.text) msgs.push({ role: 'assistant', content: m.text });
+    prior.slice(-10).forEach(m => {
+      if (m.role === 'user') {
+        if (m.images && m.images.length) {
+          const parts = [];
+          if (m.text) parts.push({ type: 'text', text: m.text });
+          m.images.forEach(url => parts.push({ type: 'image_url', image_url: { url } }));
+          msgs.push({ role: 'user', content: parts });
+        } else {
+          msgs.push({ role: 'user', content: m.text });
+        }
+      }
+      else if (m.role === 'assistant' && m.text && !m.streaming) msgs.push({ role: 'assistant', content: m.text });
     });
-    msgs.push({ role: 'user', content: userText });
+    if (images && images.length) {
+      const parts = [];
+      if (userText) parts.push({ type: 'text', text: userText });
+      images.forEach(url => parts.push({ type: 'image_url', image_url: { url } }));
+      msgs.push({ role: 'user', content: parts });
+    } else {
+      msgs.push({ role: 'user', content: userText });
+    }
 
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + active.apiKey },
-      body: JSON.stringify({ model: active.name, messages: msgs, temperature: 0.3, stream: false }),
+      body: JSON.stringify({ model: active.name, messages: msgs, temperature: 0.3, stream: true }),
     });
     if (!res.ok) {
       let detail = '';
       try { detail = (await res.json()).error?.message || ''; } catch (e) { try { detail = await res.text(); } catch (_) {} }
       throw new Error('HTTP ' + res.status + (detail ? ' · ' + detail.slice(0, 200) : ''));
     }
+    const ctype = (res.headers.get('content-type') || '').toLowerCase();
+    if (!ctype.includes('application/json') && res.body && res.body.getReader) {
+      return await this._readSSE(res, onDelta);
+    }
+    // 部分接口忽略 stream:true，直接返回完整 JSON
     const data = await res.json();
-    const content = data.choices && data.choices[0] && data.choices[0].message && data.choices[0].message.content;
-    if (!content) throw new Error('接口返回为空');
+    const m = (data.choices && data.choices[0] && data.choices[0].message) || {};
+    const content = m.content || '';
+    const reasoning = m.reasoning_content || m.reasoning || '';
+    if (content || reasoning) {
+      if (onDelta) onDelta({ reasoning: reasoning || '', content: content || '' });
+    }
+    if (!content && !reasoning) throw new Error('接口返回为空');
+    return content || '';
+  },
+
+  /** 解析 OpenAI 兼容 SSE 流：同时收集 reasoning_content / reasoning 与 content */
+  async _readSSE(res, onDelta) {
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    let content = '';
+    let received = false;
+    const handle = line => {
+      if (!line || line.charAt(0) === ':' || !/^data:/.test(line)) return;
+      const payload = line.slice(5).trim();
+      if (!payload || payload === '[DONE]') return;
+      let json;
+      try { json = JSON.parse(payload); } catch (e) { return; }
+      if (json.error) throw new Error(json.error.message || json.error || '接口返回错误');
+      const choice = json.choices && json.choices[0];
+      if (!choice) return;
+      const delta = choice.delta || choice.message || {};
+      const reasoning = delta.reasoning_content || delta.reasoning || '';
+      const piece = delta.content || '';
+      if (reasoning || piece) {
+        received = true;
+        content += piece;
+        if (onDelta) onDelta({ reasoning, content: piece });
+      }
+    };
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        let nl;
+        while ((nl = buf.indexOf('\n')) >= 0) {
+          const line = buf.slice(0, nl).replace(/\r$/, '');
+          buf = buf.slice(nl + 1);
+          handle(line);
+        }
+      }
+      if (buf.trim()) handle(buf.trim());
+    } finally {
+      try { reader.releaseLock(); } catch (e) { /* 忽略 */ }
+    }
+    if (!received) throw new Error('接口返回为空');
     return content;
   },
 
@@ -407,6 +664,9 @@ ${catalog}
 
 【要点】
 - 按钮跳转：button 的 props 设 {"action":"goto","gotoScene":"目标场景名"}。
+- 按钮弹出信息：button 的 props 设 {"action":"toast","toastText":"要显示的信息"}（点击后在顶部弹出信息框）。
+- 按钮执行脚本：button 的 props 设 {"action":"script","script":"脚本id"}（点击时执行工程 scripts 中对应脚本，脚本上下文同行为脚本 ctx）。
+- 导航栏绑定界面：navbar 的 props.navLinks 设 {"导航项名称":"目标场景名"}，点击对应导航项直接跳转；props.top 设 true 时置顶显示在最顶层。
 - 颜色用 #RRGGBB 字符串。文本类组件常用属性 text/color/size。
 - 只使用上面列出的 type 与属性名，不要虚构。node/scene 优先用名称匹配，找不到再按 id。
 - 一次可返回多个操作，按顺序执行。新增元素请给出合理的 x,y 使其在画面内不重叠。

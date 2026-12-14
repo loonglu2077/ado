@@ -690,6 +690,25 @@ input, select { font-family: inherit; color: var(--text); }
 .ai-msg.user .ai-bubble { background: var(--accent); color: #fff; border-bottom-right-radius: 3px; }
 .ai-msg.bot .ai-bubble { background: var(--bg-elev); color: var(--text); border: 1px solid var(--border-soft); border-bottom-left-radius: 3px; }
 .ai-msg.sys .ai-bubble { background: transparent; color: var(--text-faint); font-size: 12px; border: 1px dashed var(--border); }
+/* 思考过程（可折叠，DeepSeek 风格） */
+.ai-think { margin: 0 0 8px; border: 1px solid var(--border-soft); background: rgba(255,255,255,.025); border-radius: 8px; overflow: hidden; }
+.ai-think-head { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; background: transparent; border: none; color: var(--text-dim); font-family: inherit; font-size: 12px; line-height: 1.4; cursor: pointer; text-align: left; }
+.ai-think-head:hover { color: var(--text); }
+.ai-think-ico { flex: 0 0 auto; font-size: 12px; }
+.ai-think-label { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ai-think-arrow { flex: 0 0 auto; font-size: 10px; transform: rotate(-90deg); transition: transform .15s; }
+.ai-think.open .ai-think-arrow { transform: rotate(0deg); }
+.ai-think.streaming .ai-think-label { color: var(--accent-hover); }
+.ai-think.streaming .ai-think-ico { animation: ai-pulse 1.1s ease-in-out infinite; }
+.ai-think-body { display: none; max-height: 220px; overflow-y: auto; padding: 6px 9px 8px; border-top: 1px solid var(--border-soft); font-size: 12px; line-height: 1.65; color: var(--text-dim); word-break: break-word; }
+.ai-think.open .ai-think-body { display: block; }
+@keyframes ai-pulse { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
+.ai-text { white-space: normal; }
+.ai-typing { display: inline-flex; gap: 3px; padding: 3px 0; }
+.ai-typing i { width: 5px; height: 5px; border-radius: 50%; background: var(--text-faint); display: block; animation: ai-typing-bounce 1s infinite; }
+.ai-typing i:nth-child(2) { animation-delay: .15s; }
+.ai-typing i:nth-child(3) { animation-delay: .3s; }
+@keyframes ai-typing-bounce { 0%, 60%, 100% { transform: translateY(0); opacity: .4; } 30% { transform: translateY(-3px); opacity: 1; } }
 .ai-ops { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 8px; }
 .ai-op-chip { font-size: 11px; padding: 2px 7px; border-radius: 4px; background: rgba(61,107,255,.15); color: var(--accent-hover); border: 1px solid rgba(61,107,255,.3); }
 .ai-input-bar { flex: 0 0 auto; display: flex; flex-direction: column; gap: 8px; margin: 8px; padding: 8px 10px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 10px; }
@@ -697,6 +716,13 @@ input, select { font-family: inherit; color: var(--text); }
 .ai-input-bar textarea { flex: 1 1 auto; resize: none; max-height: 140px; min-height: 38px; padding: 0; background: transparent; border: none; color: var(--text); font-family: inherit; font-size: 13px; line-height: 1.5; }
 .ai-input-bar textarea:focus { outline: none; }
 .ai-input-bar textarea::placeholder { color: var(--text-faint); }
+.ai-attach-bar { display: flex; flex-wrap: wrap; gap: 6px; }
+.ai-attach-bar.hidden { display: none; }
+.ai-attach-item { position: relative; width: 52px; height: 52px; border-radius: 6px; overflow: hidden; border: 1px solid var(--border-soft); }
+.ai-attach-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.ai-attach-del { position: absolute; top: 2px; right: 2px; width: 16px; height: 16px; border: none; border-radius: 50%; background: rgba(0,0,0,.65); color: #fff; font-size: 11px; line-height: 16px; padding: 0; cursor: pointer; }
+.ai-imgs { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 4px; }
+.ai-imgs img { max-width: 100%; max-height: 180px; border-radius: 6px; display: block; }
 .ai-input-toolbar { display: flex; align-items: center; gap: 6px; position: relative; }
 .ai-mode-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--text-dim); padding: 3px 9px; border: 1px solid var(--border-soft); border-radius: 4px; background: var(--bg-panel2); white-space: nowrap; }
 .ai-model-chip { display: inline-flex; align-items: center; gap: 4px; max-width: 170px; font-size: 12px; color: var(--text-dim); padding: 3px 9px; border: 1px solid var(--border-soft); border-radius: 14px; background: transparent; cursor: pointer; }

@@ -15,7 +15,7 @@ const WIDGET_DEFS = {
   nineslice:  { label: '九宫格', en: 'NineSlice',   cat: 'base', w: 160, h: 120, props: { src: '', border: 2 } },
   sprite:     { label: '动画',   en: 'Sprite',      cat: 'base', w: 120, h: 120, props: { src: '', cols: 4, rows: 1, frames: 4, fps: 8, autoplay: true, scale: 1, flip: '', faction: 'neutral', script: '' } },
   particle:   { label: '粒子',   en: 'Particle',    cat: 'base', w: 200, h: 200, props: { src: '', mode: 'fountain', count: 30, size: 6, speed: 1, color: '#ffd76a' } },
-  button:     { label: '按钮',   en: 'Button',      cat: 'base', w: 96,  h: 32, props: { text: '按钮', color: '#ffffff', bg: '#2e6bd6', size: 14, action: 'none', gotoScene: '' } },
+  button:     { label: '按钮',   en: 'Button',      cat: 'base', w: 96,  h: 32, props: { text: '按钮', color: '#ffffff', bg: '#2e6bd6', size: 14, action: 'none', gotoScene: '', toastText: '', script: '' } },
 
   /* ---------- 控件 ---------- */
   panel:      { label: '面板',   en: 'Panel',       cat: 'control', w: 240, h: 180, props: { opacity: .85 } },
@@ -23,15 +23,15 @@ const WIDGET_DEFS = {
   hlist:      { label: '横向列表', en: 'HList',      cat: 'control', w: 322, h: 214, props: { count: 8, cellW: 100, cellH: 200, gap: 6 } },
 
   progressbar:{ label: '进度条', en: 'ProgressBar', cat: 'control', w: 160, h: 8,  props: { value: 60, color: '#2ecc40' } },
-  tabs:       { label: '页签',   en: 'Tabs',        cat: 'control', w: 240, h: 34, props: { items: '页签1,页签2,页签3', active: 0 } },
+  tabs:       { label: '页签',   en: 'Tabs',        cat: 'control', w: 240, h: 34, props: { items: '页签1,页签2,页签3', active: 0, tabLinks: {} } },
   input:      { label: '输入框', en: 'Input',       cat: 'control', w: 180, h: 34, props: { placeholder: '请输入内容' } },
-  navbar:     { label: '导航栏', en: 'Navbar',      cat: 'control', w: 390, h: 52, props: { items: '首页,背包,商城,设置', active: 0 } },
+  navbar:     { label: '导航栏', en: 'Navbar',      cat: 'control', w: 390, h: 52, props: { items: '首页,背包,商城,设置', active: 0, navLinks: {}, top: false } },
   infodialog: { label: '信息提示框', en: 'InfoDialog', cat: 'control', w: 200, h: 70, props: { text: '提示内容' } },
   checkbox:   { label: '复选框', en: 'Checkbox',    cat: 'control', w: 64,  h: 24, props: { text: '选项', checked: true } },
   slider:     { label: '滑动条', en: 'Slider',      cat: 'control', w: 180, h: 20, props: { value: 50 } },
 
   /* ---------- 游戏 ---------- */
-  tilemap:      { label: '瓦片地图', en: 'TileMap',        cat: 'game', w: 390, h: 867, props: { cell: 32, obstacles: [], static: false, map: '' } },
+  tilemap:      { label: '瓦片地图', en: 'TileMap',        cat: 'game', x: 2, y: 2, w: 386, h: 864, props: { cell: 32, obstacles: [], static: false, map: '' } },
   // 预制体实例：单一组件节点，内容实时读取 props.ref 指向的预制体资产（cat: '_hidden' 不进组件库网格）
   prefab:       { label: '预制体', en: 'Prefab',         cat: '_hidden', w: 100, h: 100, props: { ref: '', faction: 'neutral', script: '' } },
   bag:        { label: '背包',   en: 'BagGrid',    cat: 'game', w: 320, h: 280, props: { cols: 8, rows: 8, count: 14, table: '' } },
@@ -80,7 +80,7 @@ function defaultProject() {
 
   /* ---- 主界面（复刻截图布局，层级：上=底层 下=顶层）---- */
   const mainNodes = [
-    Object.assign(mkNode('tilemap', 'tilemap1', 0, 0, W, H), { locked: true }),
+    Object.assign(mkNode('tilemap', 'tilemap1', 2, 2, 386, 864), { locked: true }),
     mkNode('skillbar', 'skillbar1', 336, 470, 44, 330, { slots: 7 }),
     mkNode('player', '玩家', 165, 430, 60, 80),
     mkNode('image', 'image2', 90, 90, 190, 180, { src: '', fit: 'contain' }),

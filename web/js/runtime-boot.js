@@ -14,6 +14,13 @@
 
 /* eslint-disable no-unused-vars */
 
+// 成品运行标记：本文件只在导出的游戏包里出现，IDE 预览不加载它，
+// 所以这个全局量是「当前是成品运行」的可靠判据。用于让调试可视化
+// （寻路虚线等）只在 IDE 里出现，不进玩家看到的画面。
+// 与 pixi-render.js 的 runMode 不同：runMode 在 IDE 预览里也是 true，
+// 无法区分「IDE 内预览」与「导出后的成品」。
+var __GAME_RUNTIME__ = true;
+
 // 工程数据由调用方注入：单文件产物直接内联，ZIP/HTTP 产物随后 fetch 填充
 const State = { project: null };
 

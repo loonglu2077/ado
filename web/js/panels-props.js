@@ -163,15 +163,64 @@ Object.assign(Panels, {
       }
       case 'hlist': extra = row('格子数', num('count', P.count)) + row('格宽', num('cellW', P.cellW)) + row('格高', num('cellH', P.cellH)) + row('间距', num('gap', P.gap)); break;
       case 'button': {
+        const act = P.action || 'none';
+        const sceneOpts = [['', '（选择要绑定的界面）']].concat(
+          (State.project.scenes || []).map(s => [s.name, s.name])
+        );
         extra = row('文字', txt('text', P.text)) + row('文字色', color('color', P.color)) + row('背景色', color('bg', P.bg))
           + row('字号', num('size', P.size))
-          + row('点击行为', select('action', P.action, [['none', '无'], ['goto', '切换场景'], ['toast', '弹提示']]));
+          + row('点击行为', select('action', act, [['none', '无'], ['goto', '切换场景'], ['toast', '弹出信息'], ['script', '执行脚本']]));
+        if (act === 'goto') {
+          extra += row('绑定界面', select('gotoScene', P.gotoScene || '', sceneOpts));
+        } else if (act === 'toast') {
+          extra += row('信息内容', txt('toastText', P.toastText || ''));
+        } else if (act === 'script') {
+          const scripts = State.project.scripts || [];
+          const sOpts = [['', '（选择脚本）']].concat(scripts.map(s => [s.id, s.name]));
+          extra += row('执行脚本', select('script', P.script || '', sOpts) + '<button class="tb-btn" id="ppImportScript" style="flex:0 0 auto;padding:5px 10px" title="导入运行目录下的 js 脚本">导入</button>');
+        }
         break;
       }
       case 'progressbar': extra = row('进度%', num('value', P.value)) + row('颜色', color('color', P.color)); break;
-      case 'tabs': extra = row('页签项', txt('items', P.items)) + row('选中项', num('active', P.active)); break;
+      case 'tabs': {
+        const items = String(P.items || '').split(',').map(s => s.trim()).filter(Boolean);
+        const links = P.tabLinks || {};
+        const containerOpts = [['', '（不绑定）']].concat(
+          (curScene().nodes || [])
+            .filter(c => c.type === 'container')
+            .map(c => [c.id, c.name || c.id])
+        );
+        extra = row('页签项', txt('items', P.items)) + row('选中项', num('active', P.active));
+        if (items.length) {
+          extra += `<div class="pp-row"><label style="color:#8b93ad">绑定容器</label></div>`;
+          extra += items.map(label => {
+            const opts = containerOpts.map(([v, t]) =>
+              `<option value="${escapeHTML(v)}" ${(links[label] || '') === v ? 'selected' : ''}>${escapeHTML(t)}</option>`
+            ).join('');
+            return `<div class="pp-row"><label title="${escapeHTML(label)}">${escapeHTML(label)}</label><select data-tab-link="${escapeHTML(label)}">${opts}</select></div>`;
+          }).join('');
+        }
+        break;
+      }
       case 'input': extra = row('占位文字', txt('placeholder', P.placeholder)); break;
-      case 'navbar': extra = row('导航项', txt('items', P.items)) + row('选中项', num('active', P.active)); break;
+      case 'navbar': {
+        const items = String(P.items || '').split(',').map(s => s.trim()).filter(Boolean);
+        const links = P.navLinks || {};
+        const sceneOpts = [['', '（不绑定）']].concat(
+          (State.project.scenes || []).map(s => [s.name, s.name])
+        );
+        extra = row('导航项', txt('items', P.items)) + row('选中项', num('active', P.active));
+        if (items.length) {
+          extra += `<div class="pp-row"><label style="color:#8b93ad">绑定界面</label></div>`;
+          extra += items.map(label => {
+            const opts = sceneOpts.map(([v, t]) =>
+              `<option value="${escapeHTML(v)}" ${(links[label] || '') === v ? 'selected' : ''}>${escapeHTML(t)}</option>`
+            ).join('');
+            return `<div class="pp-row"><label title="${escapeHTML(label)}">${escapeHTML(label)}</label><select data-nav-link="${escapeHTML(label)}">${opts}</select></div>`;
+          }).join('');
+        }
+        break;
+      }
       case 'infodialog': extra = row('内容', `<textarea data-prop="text" rows="3">${escapeHTML(P.text)}</textarea>`); break;
       case 'checkbox': extra = row('文字', txt('text', P.text)) + row('勾选', check('checked', P.checked)); break;
       case 'slider': extra = row('值%', num('value', P.value)); break;
@@ -286,6 +335,7 @@ Object.assign(Panels, {
       <div class="pp-row"><label>W</label><input type="number" id="ppW" value="${n.w}"><label style="flex:0 0 20px;text-align:right">H</label><input type="number" id="ppH" value="${n.h}"></div>
       <div class="pp-row"><label>锁定</label><input type="checkbox" id="ppLock" ${n.locked ? 'checked' : ''}></div>
       <div class="pp-row"><label>隐藏</label><input type="checkbox" id="ppHide" ${n.hidden ? 'checked' : ''}></div>
+      ${n.type === 'navbar' ? `<div class="pp-row"><label>置顶</label><input type="checkbox" id="ppTop" ${n.props.top ? 'checked' : ''}></div>` : ''}
       ${extra ? `<div class="pp-sub">${extra}</div>` : ''}
       ${pfBar}
       <div class="pp-btn-row">
@@ -319,6 +369,8 @@ Object.assign(Panels, {
     bind('ppH', el => n.h = Math.max(8, +el.value | 0));
     bind('ppLock', el => { n.locked = el.checked; Panels.renderHierarchy(); });
     bind('ppHide', el => { n.hidden = el.checked; Panels.renderHierarchy(); });
+    const ppTop = document.getElementById('ppTop');
+    if (ppTop) bind('ppTop', el => { n.props.top = el.checked; });
 
     // 自定义属性绑定
     body.querySelectorAll('[data-prop]').forEach(el => {
@@ -330,6 +382,35 @@ Object.assign(Panels, {
         else if (el.type === 'number') v = +el.value;
         else v = el.value;
         n.props[key] = v;
+        markDirty();
+        App.refreshCanvasOnly();
+        this.refreshCurrentThumb();
+        if (key === 'action' || (key === 'items' && (n.type === 'navbar' || n.type === 'tabs'))) this.renderProps();
+      });
+    });
+
+    // 页签：每个页签项绑定一个容器
+    body.querySelectorAll('[data-tab-link]').forEach(el => {
+      el.addEventListener('change', () => {
+        pushUndo();
+        const label = el.dataset.tabLink;
+        n.props.tabLinks = n.props.tabLinks || {};
+        if (el.value) n.props.tabLinks[label] = el.value;
+        else delete n.props.tabLinks[label];
+        markDirty();
+        App.refreshCanvasOnly();
+        this.refreshCurrentThumb();
+      });
+    });
+
+    // 导航栏：每个导航项绑定目标界面
+    body.querySelectorAll('[data-nav-link]').forEach(el => {
+      el.addEventListener('change', () => {
+        pushUndo();
+        const label = el.dataset.navLink;
+        n.props.navLinks = n.props.navLinks || {};
+        if (el.value) n.props.navLinks[label] = el.value;
+        else delete n.props.navLinks[label];
         markDirty();
         App.refreshCanvasOnly();
         this.refreshCurrentThumb();

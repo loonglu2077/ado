@@ -41,7 +41,10 @@ const Panels = {
         it.addEventListener('dragstart', e => e.dataTransfer.setData('widget-type', type));
         it.addEventListener('dblclick', () => {
           const p = State.project;
-          this.addWidgetAt(type, p.designW / 2 - def.w / 2, p.designH / 2 - def.h / 2);
+          // 组件定义带默认 x/y 时按定义放置（如瓦片地图默认铺满 2,2,386,864），否则居中
+          const cx = def.x != null ? def.x + def.w / 2 : p.designW / 2;
+          const cy = def.y != null ? def.y + def.h / 2 : p.designH / 2;
+          this.addWidgetAt(type, cx, cy);
         });
         grid.appendChild(it);
       });

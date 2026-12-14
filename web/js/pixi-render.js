@@ -289,6 +289,9 @@ const PixiRender = (function () {
             sp.y = (h - tex.height * s) / 2;
           });
         } else {
+          // 未选贴图时的编辑器占位（虚线框 + 「图片」提示）：成品里不画，
+          // 否则没配图的图片节点会在游戏画面上留下一个灰框
+          if (runMode) break;
           const g = new PIXI.Graphics();
           fillRoundRect(g, 0, 0, w, h, 0, 0xffffff, .06);
           dashedRect(g, 0, 0, w, h, 1, 0x8a90a5, 1, 4, 3);
@@ -367,6 +370,8 @@ const PixiRender = (function () {
             }
           });
         } else {
+          // 未选贴图时的编辑器占位（虚线框 + 帧序号）：成品里不画
+          if (runMode) break;
           const g = new PIXI.Graphics();
           fillRoundRect(g, 0, 0, w, h, 0, 0xffffff, .06);
           dashedRect(g, 0, 0, w, h, 1, 0x8a90a5, 1, 4, 3);
@@ -854,6 +859,8 @@ const PixiRender = (function () {
       }
 
       case 'rigidbody': {
+        // 运行模式（游戏包/预览运行）不画调试框：这是编辑器辅助显示，不该出现在成品里
+        if (runMode) break;
         const col = p.isKinematic ? 0xffa62e : 0x5cd65c;
         const colS = p.isKinematic ? '#ffa62e' : '#5cd65c';
         const g = new PIXI.Graphics();
@@ -872,6 +879,8 @@ const PixiRender = (function () {
       }
 
       case 'collider': {
+        // 运行模式不画调试框，理由同上（rigidbody）
+        if (runMode) break;
         const MAT = { bouncy: '弹性', icy: '冰面', wooden: '木质', metal: '金属' };
         const col = p.isTrigger ? 0x2ee6c8 : 0x5cd65c;
         const colS = p.isTrigger ? '#2ee6c8' : '#5cd65c';
@@ -891,6 +900,8 @@ const PixiRender = (function () {
       }
 
       case 'capsule': {
+        // 运行模式不画调试框，理由同上（rigidbody/collider）
+        if (runMode) break;
         const MAT = { bouncy: '弹性', icy: '冰面', wooden: '木质', metal: '金属' };
         const unit = Math.min(w, h);
         const r = Math.max(2, (p.radius != null ? +p.radius : 0.5) * unit);
@@ -924,6 +935,8 @@ const PixiRender = (function () {
       /* ---------- 游戏 ---------- */
       case 'tilemap': {
         // 瓦片地图：无背景色，仅格子线；障碍格子红色半透标记（编辑器中点选/框选格子，右键切换障碍；绑定地图资源时以资源数据为准）
+        // 运行模式不画：格子线与障碍标记都是编辑器辅助显示，碰撞/寻路逻辑仍走 gridpath.js 读 props.obstacles，不依赖渲染
+        if (runMode) break;
         const ref = p.map && State.project.tilemaps ? State.project.tilemaps.find(t => t.id === p.map) : null;
         const cell = ref ? ref.cell : (p.cell | 0 || 32);
         const obsList = ref ? ref.obstacles : p.obstacles || [];
@@ -1439,6 +1452,19 @@ const PixiRender = (function () {
       } else {
         root.addChild(v);
       }
+    });
+    // 置顶（深度排序）：勾选 top 的节点移到根层最上方，最后绘制
+    scene.nodes.forEach(node => {
+      if (!(node.props && node.props.top)) return;
+      const v = map.get(node.id);
+      if (!v || v.destroyed) return;
+      const curParent = v.parent;
+      if (curParent && curParent !== root) curParent.removeChild(v);
+      v.__parentNode = null;          // 已提升到根层，坐标按绝对坐标同步
+      v.x = node.x;
+      v.y = node.y;
+      if (v.parent !== root) root.addChild(v);
+      else root.setChildIndex(v, root.children.length - 1);
     });
     root.__views = map;
     return map;

@@ -40,6 +40,8 @@ const Preview = {
         app.stage.eventMode = 'static';
         app.stage.hitArea = app.screen;
         document.getElementById('previewStageWrap').style.position = 'relative';
+        // DOM 输入框叠在画布上方，需每帧跟随对应节点（含父容器）的可见性
+        app.ticker.add(() => this.syncDomInputs());
       });
     }
     await this._pixiReady;
@@ -135,6 +137,8 @@ const Preview = {
     this.runScripts(scene);
     this.startPathfind(scene);
     this.bindVarTexts(scene);
+    // 清理纯展示视图的命中，避免精灵/文本/图形轮廓吞掉下方按钮、页签的点击
+    this.pruneDecorativeHitTargets();
   },
 
   /** 按工程「适配模式」算出画布逻辑尺寸与缩放系数。
@@ -250,17 +254,23 @@ const Preview = {
       if (!SCRIPT_TYPES[node.type] || node.hidden || !node.props.script) return;
       const s = list.find(x => x.id === node.props.script);
       if (!s) return;
-      const v = PixiRender.getView(this.root, node.id);
-      const el = v ? this.makeElAdapter(v, node) : null;
-      // ctx.setInterval 注册的定时器随场景切换/关闭预览自动回收
-      const addTimer = (fn, ms) => { const t = setInterval(fn, ms); this.timers.push(t); return t; };
-      try {
-        new Function('ctx', s.code)({ node, el, scene, project: State.project, vars: this.vars, db: State.project.db, setInterval: addTimer, toast, PIXI, getView: (id) => PixiRender.getView(this.root, id) });
-      } catch (err) {
-        console.warn('行为脚本执行出错：' + s.name, err);
-        toast('行为脚本出错：' + s.name);
-      }
+      this.runNodeScript(node, s, scene);
     });
+  },
+
+  /** 在指定节点上执行一个行为脚本（供挂载脚本的组件与按钮点击行为共用） */
+  runNodeScript(node, script, scene) {
+    if (!script) return;
+    const v = PixiRender.getView(this.root, node.id);
+    const el = v ? this.makeElAdapter(v, node) : null;
+    // ctx.setInterval 注册的定时器随场景切换/关闭预览自动回收
+    const addTimer = (fn, ms) => { const t = setInterval(fn, ms); this.timers.push(t); return t; };
+    try {
+      new Function('ctx', script.code)({ node, el, scene, project: State.project, vars: this.vars, db: State.project.db, setInterval: addTimer, toast, PIXI, getView: (id) => PixiRender.getView(this.root, id) });
+    } catch (err) {
+      console.warn('行为脚本执行出错：' + script.name, err);
+      toast('行为脚本出错：' + script.name);
+    }
   },
 
   /** 按适配结果缩放舞台铺满视口（手机竖版全屏，无标题栏）。

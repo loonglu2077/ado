@@ -6,6 +6,9 @@ const App = {
 
   async init() {
     loadProject();
+    if (typeof Projects !== 'undefined' && Projects.hydrateFromDisk) {
+      await Projects.hydrateFromDisk();
+    }
 
     Panels.initTabs();
     Panels.initAssets();
@@ -41,16 +44,29 @@ const App = {
     ];
     const list = State.project.scripts = State.project.scripts || [];
     let changed = false;
+    let dirty = false;
     for (const [id, name, url] of defs) {
       try {
         const res = await fetch(url);
         if (!res.ok) continue;
         const code = await res.text();
         const s = list.find(x => x.id === id);
-        if (s) { s.code = code; s.name = name; }   // 以文件最新内容为准
-        else list.push({ id, name, code });
+        if (s) {
+          // 以文件最新内容为准；记录是否真的变了，变了才需要回写
+          if (s.code !== code || s.name !== name) dirty = true;
+          s.code = code; s.name = name;
+        } else { list.push({ id, name, code }); dirty = true; }
         changed = true;
       } catch (e) { /* 离线或文件缺失时跳过，不影响启动 */ }
+    }
+    // 脚本文件有改动时落盘：否则工程里内联的仍是旧代码，导出成品会跑旧脚本
+    // （改 web/scripts/*.js 后不生效的根因）。这里不走 markDirty()，
+    // 因为它会调用 clearAutoCreated()，破坏「未改动的示例工程不落盘」的约定。
+    if (dirty) {
+      saveProjectNow();
+      if (typeof Projects !== 'undefined' && Projects.syncCurrent) {
+        Projects.syncCurrent().catch(e => console.warn('脚本回写工程失败', e));
+      }
     }
     // 若属性面板正显示动画节点，刷新行为脚本下拉
     if (changed) Panels.renderProps();

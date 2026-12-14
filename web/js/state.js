@@ -3,6 +3,7 @@
  * ===================================================== */
 
 const STORAGE_KEY = 'idle-game-ide-project-v1';
+const SAVED_AT_KEY = 'idle-game-ide-project-saved-at';   // 本地副本最后保存时间，用于启动时判断本地/磁盘谁更新
 // 首次进入（localStorage 里没有工程）时自动生成的示例工程，其 id 记在这里。
 // 这个 id 的工程不落盘到 projects/<id>/——用户还没碰过它，落盘只会在磁盘上堆出
 // 从没创建过的空工程目录（每换一个浏览器 profile 就多一个）。
@@ -121,31 +122,50 @@ function migrateProject(p) {
 function saveProjectNow() {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(State.project));
+    localStorage.setItem(SAVED_AT_KEY, String(Date.now()));
     State.dirty = false;
-    const el = document.getElementById('saveStatus');
-    if (el) { el.textContent = '已保存 · 改动自动保存到工程文件'; el.classList.remove('dirty'); }
   } catch (e) {
     // 保存失败常驻提示（localStorage 超限最常见），只弹 toast 容易被错过
     const quota = e.name === 'QuotaExceededError' || /quota/i.test(e.message);
     const sizeMB = (JSON.stringify(State.project).length / 1048576).toFixed(1);
-    const el = document.getElementById('saveStatus');
     const msg = quota
       ? '保存失败：本地存储超限（工程约' + sizeMB + 'MB，上限约5MB）'
       : '保存失败：' + e.message;
-    if (el) { el.textContent = '❌ ' + msg; el.classList.add('dirty'); }
+    setSaveHint('❌ ' + msg);
     toast(msg + (quota ? '。请删除过大的图片资源，或用「工程管理→导出」备份' : ''), 6000);
+    return;
+  }
+  // localStorage 只服务于编辑器自身（刷新恢复、工具页联动）；手机预览与导出成品
+  // 读的是磁盘上的 projects/<id>/project.json，所以必须同步落盘，否则预览页
+  // 永远停在上一版画面。磁盘写走短防抖 + 在途合并，见 Projects.saveCurrentSoon。
+  if (typeof Projects !== 'undefined' && Projects.saveCurrentSoon) {
+    Projects.saveCurrentSoon().then(ok => {
+      if (ok) setSaveHint('已保存 · 改动已写入工程文件', true);
+      else if (isAutoCreatedProject()) setSaveHint('已存本地 · 示例工程尚未落盘');
+      else setSaveHint('已存本地 · 未写入工程目录（静态服务下正常）');
+    });
   }
 }
 
-/** 标记有改动，防抖自动保存 */
+/** 在状态栏右侧提示保存结果（主界面只有 #sbHint，没有独立的保存状态元素）
+ *  成功类提示 2.4s 后自动恢复默认操作提示，失败/进行中则常驻。 */
+function setSaveHint(msg, transient) {
+  if (typeof Statusbar === 'undefined' || !Statusbar.setHint) return;
+  Statusbar.setHint(msg);
+  clearTimeout(setSaveHint._t);
+  if (transient) setSaveHint._t = setTimeout(() => Statusbar.setHint(), 2400);
+}
+
+/** 标记有改动，立即保存（localStorage + 磁盘工程文件） */
 function markDirty() {
   State.dirty = true;
   // 用户真正碰过这个工程了，此后才会落到 projects/<id>/
   clearAutoCreated();
-  const el = document.getElementById('saveStatus');
-  if (el) { el.textContent = '保存中…'; el.classList.add('dirty'); }
+  setSaveHint('保存中…');
+  // 不做防抖：组件属性改动要立刻反映到手机预览。落盘的请求合并交给
+  // Projects.saveCurrentSoon()（150ms 合并 + 在途合并，同一时刻只有一个 PUT）。
   clearTimeout(State.saveTimer);
-  State.saveTimer = setTimeout(saveProjectNow, 500);
+  saveProjectNow();
 }
 
 /* ---------------- 撤销 / 重做 ---------------- */

@@ -46,19 +46,129 @@ const Projects = {
   put(rec) { return this.store('readwrite').then(st => this.reqP(st.put(rec))).then(r => { this._fsSave(rec); return r; }); },
   del(id) { return this.store('readwrite').then(st => this.reqP(st.delete(id))).then(r => { this._fsDelete(id); return r; }); },
 
+  /* ---------------- 当前工程的即时落盘 ----------------
+   * 编辑器每次改动都要写 projects/<id>/project.json：手机预览和导出成品
+   * 读的就是这份文件，只写 localStorage 的话预览页永远停在上一版画面。
+   *
+   * 三层节奏，各管一件事：
+   *   1) localStorage  —— markDirty 里同步写，编辑器自身刷新恢复用，零延迟；
+   *   2) 磁盘短防抖  —— 150ms 内连续改动只发一次 PUT（按住方向键会每键一次）；
+   *   3) 在途合并    —— 上一个 PUT 还没回来就先记标记，回来立刻补发最新快照，
+   *                     既不堆积请求，也不会丢最后一次改动。
+   */
+  DISK_DEBOUNCE: 150,
+  _diskTimer: null,
+  _diskBusy: false,
+  _diskPending: false,
+  _diskWaiters: [],
+  // 当前工程的入库时间戳：磁盘记录的字段是 {id,name,createdAt,updatedAt,data}，
+  // 自动落盘必须带上它们，否则工程库按 updatedAt 排序会失效、createdAt 会丢。
+  _meta: null,
+
+  /** 记下当前工程的时间戳（载入/切换/新建时调用） */
+  rememberMeta(rec) {
+    if (!rec || !rec.id) return;
+    this._meta = {
+      id: rec.id,
+      createdAt: rec.createdAt || Date.now(),
+      updatedAt: rec.updatedAt || Date.now(),
+    };
+  },
+
+  /** 安排一次落盘（防抖）。返回的 Promise 在这批改动真正写完时 resolve */
+  saveCurrentSoon() {
+    const done = new Promise(resolve => this._diskWaiters.push(resolve));
+    clearTimeout(this._diskTimer);
+    this._diskTimer = setTimeout(() => this._flushDisk(), this.DISK_DEBOUNCE);
+    return done;
+  },
+
+  /** 立刻落盘，不等防抖（切换工程/关闭前用） */
+  saveCurrentNow() {
+    clearTimeout(this._diskTimer);
+    const done = new Promise(resolve => this._diskWaiters.push(resolve));
+    this._flushDisk();
+    return done;
+  },
+
+  /** 把等待者全部唤醒（成功与否都唤醒，避免调用方永久挂起） */
+  _settleDisk(ok) {
+    const ws = this._diskWaiters;
+    this._diskWaiters = [];
+    ws.forEach(fn => fn(ok));
+  },
+
+  _flushDisk() {
+    const p = State.project;
+    if (!p || !p.id) { this._settleDisk(false); return; }
+    // 已有请求在飞：记标记，等它回来立刻补发，不并发打服务器
+    if (this._diskBusy) { this._diskPending = true; return; }
+    // 时间戳还没拿到（页面刚加载，syncCurrent 尚未回来）：先查一次再写。
+    // 否则会拿一个临时的 createdAt 覆盖磁盘上真实的创建时间。
+    if (!this._meta || this._meta.id !== p.id) {
+      this._diskBusy = true;
+      this.resolveMeta(p.id)
+        .then(() => { this._diskBusy = false; this._flushDisk(); });
+      return;
+    }
+    this._diskBusy = true;
+    // 快照此刻的数据：请求在飞的时候用户还会继续改，不能让它读到半路状态
+    const snapshot = JSON.parse(JSON.stringify(p));
+    const now = Date.now();
+    const meta = this._meta;
+    const rec = {
+      id: snapshot.id,
+      name: snapshot.name || '未命名工程',
+      createdAt: meta.createdAt,
+      updatedAt: now,
+      data: snapshot,
+    };
+    this._meta = { id: rec.id, createdAt: rec.createdAt, updatedAt: now };
+    this.persistDisk(rec)
+      .catch(e => { console.warn('工程落盘失败', e); return false; })
+      .then(ok => {
+        this._diskBusy = false;
+        if (this._diskPending) {
+          this._diskPending = false;
+          // 期间又改过：补发一次（用最新的 State.project），等待者留给它唤醒
+          this._flushDisk();
+          return;
+        }
+        this._settleDisk(ok);
+      });
+  },
+
   /* ---------------- 服务端落盘（projects/<工程ID>/，首次保存自动生成脚手架） ---------------- */
   // 需通过 shell.py 启动才生效；纯静态服务器下 fetch 失败静默降级，不影响 IndexedDB 主存储
   _fsSave(rec) {
-    if (!rec || !rec.id) return;
+    this.persistDisk(rec).catch(() => {});
+  },
+
+  /** 把工程写到磁盘 projects/<id>/project.json，返回 Promise（失败 reject）。
+   *
+   *  手机预览和导出成品读的都是这份文件，所以编辑器每次改动都必须落盘。
+   *  只写 localStorage 的话，预览页永远看到上一次保存的画面 —— 这正是
+   *  「改了组件，手机预览不更新」的根因。
+   */
+  persistDisk(rec) {
+    const r = rec || (State.project && {
+      id: State.project.id,
+      name: State.project.name,
+      data: State.project,
+    });
+    if (!r || !r.id) return Promise.resolve(false);
     // 首次进入自动生成的示例工程不落盘：用户还没碰过它，落盘只会在磁盘上
     // 堆出从没创建过的空工程目录（每换一个浏览器 profile 就多一个）。
     // 用户一旦改动（markDirty）或改名，标记即被清除，此后正常落盘。
-    if (isAutoCreatedProject() && State.project && rec.id === State.project.id) return;
-    fetch('api/projects/' + encodeURIComponent(rec.id), {
+    if (isAutoCreatedProject() && State.project && r.id === State.project.id) return Promise.resolve(false);
+    return fetch('api/projects/' + encodeURIComponent(r.id), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(rec),
-    }).catch(() => {});
+      body: JSON.stringify(r),
+    }).then(res => {
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      return true;
+    });
   },
 
   _fsDelete(id) {
@@ -66,25 +176,78 @@ const Projects = {
     fetch('api/projects/' + encodeURIComponent(id), { method: 'DELETE' }).catch(() => {});
   },
 
+  /** 从磁盘读回工程记录（projects/<id>/project.json），读不到返回 null。
+   *
+   *  用来抢救 createdAt：换浏览器 / 清缓存后 IndexedDB 是空的，如果直接
+   *  按「本地没有记录 → 现在就是创建时间」处理，一落盘就把磁盘上真实的
+   *  创建时间冲掉了。磁盘是跨浏览器的唯一真相，以它为准。
+   */
+  fetchDisk(id) {
+    if (!id) return Promise.resolve(null);
+    return fetch('api/projects/' + encodeURIComponent(id), { cache: 'no-store' })
+      .then(res => (res.ok ? res.json() : null))
+      .then(rec => (rec && rec.id ? rec : null))
+      .catch(() => null);
+  },
+
+  /** 解析某个工程的时间戳，优先级：内存缓存 → IndexedDB → 磁盘 → 现在 */
+  resolveMeta(id) {
+    if (this._meta && this._meta.id === id) return Promise.resolve(this._meta);
+    return this.get(id)
+      .catch(() => null)
+      .then(rec => rec || this.fetchDisk(id))
+      .then(rec => {
+        const meta = {
+          id,
+          createdAt: (rec && rec.createdAt) || Date.now(),
+          updatedAt: (rec && rec.updatedAt) || Date.now(),
+        };
+        this._meta = meta;
+        return meta;
+      });
+  },
+
   /* ---------------- 当前工程同步入库 ---------------- */
+  /** 启动时从磁盘回填当前工程：磁盘记录比本地副本新（或本地没有时间戳）时以磁盘为准。
+   *  否则直接改 project.json 或换浏览器后，旧 localStorage 会在刷新时把磁盘冲回旧数据。 */
+  async hydrateFromDisk() {
+    const p = State.project;
+    if (!p || !p.id || isAutoCreatedProject()) return false;
+    const rec = await this.fetchDisk(p.id).catch(() => null);
+    if (!rec || !rec.data || !Array.isArray(rec.data.scenes) || !rec.data.scenes.length) return false;
+    let localAt = 0;
+    try { localAt = Number(localStorage.getItem(SAVED_AT_KEY)) || 0; } catch (e) { /* 隐私模式忽略 */ }
+    if (localAt > (Number(rec.updatedAt) || 0) + 1000) return false;
+    State.project = migrateProject(rec.data);
+    this.rememberMeta(rec);
+    saveProjectNow();
+    return true;
+  },
+
   /** 把 State.project 写入工程库（保留 createdAt，刷新 updatedAt） */
   syncCurrent() {
     const p = State.project;
     if (!p) return Promise.resolve();
     if (!p.id) p.id = 'pjt_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const now = Date.now();
-    return this.get(p.id).then(existing => this.put({
-      id: p.id,
-      name: p.name || '未命名工程',
-      createdAt: existing ? existing.createdAt : now,
-      updatedAt: now,
-      data: JSON.parse(JSON.stringify(p)),
-    }));
+    return this.resolveMeta(p.id).then(meta => {
+      const rec = {
+        id: p.id,
+        name: p.name || '未命名工程',
+        createdAt: meta.createdAt,
+        updatedAt: now,
+        data: JSON.parse(JSON.stringify(p)),
+      };
+      this.rememberMeta(rec);
+      return this.put(rec);
+    });
   },
 
   /* ---------------- 切换 / 载入工程 ---------------- */
   switchTo(id) {
     if (id === State.project.id) { Dialog.close(); return; }
+    // 切换前把当前工程立刻写盘，别丢在防抖里
+    this.saveCurrentNow().catch(() => {});
     this.syncCurrent()
       .then(() => this.get(id))
       .then(rec => {
