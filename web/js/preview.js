@@ -15,6 +15,7 @@ const Preview = {
   _fitKY: 1,                // stretch 模式下纵向缩放（与 _fitK 不同）
   _adapt: null,             // 当前生效的适配参数（computeAdapt 结果）
   _resizePending: false,    // 软键盘聚焦期间被推迟的视口重排
+  _inited: false,           // 全局监听只注册一次，重复 init 不会叠加监听
 
   async open(sceneId) {
     this.curSceneId = sceneId || startScene().id;
@@ -288,6 +289,8 @@ const Preview = {
   },
 
   init() {
+    if (this._inited) return;
+    this._inited = true;
     // 运行包入口没有关闭钮（全屏运行），此处必须容错
     const btnClose = document.getElementById('btnClosePreview');
     if (btnClose) btnClose.addEventListener('click', () => this.close());
