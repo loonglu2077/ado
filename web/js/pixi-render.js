@@ -1379,6 +1379,14 @@ const PixiRender = (function () {
           get scrollMin() { return scrollMin(); },
           setScroll(off) { bodyBox.y = off; },
           setActive(i) { if (i >= 0 && i < tabs.length && i !== st.active) { st.active = i; drawTabs(); drawMsgs(); } },
+          // 场景重建（如手机软键盘弹出触发的重排）后恢复频道与消息
+          getState() { return { active: st.active, msgs: st.msgs.map(m => ({ ch: m.ch, text: m.text })) }; },
+          setState(s) {
+            if (!s) return;
+            st.active = (s.active >= 0 && s.active < tabs.length) ? s.active : 0;
+            if (Array.isArray(s.msgs)) st.msgs = s.msgs.map(m => ({ ch: m.ch, text: m.text }));
+            drawTabs(); drawMsgs();
+          },
           addMessage(text, ch) {
             ch = ch || tabs[st.active] || '综合';
             st.msgs.push({ ch, text: String(text) });

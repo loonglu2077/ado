@@ -14,9 +14,11 @@ const Preview = {
   _fitK: 1,
   _fitKY: 1,                // stretch 模式下纵向缩放（与 _fitK 不同）
   _adapt: null,             // 当前生效的适配参数（computeAdapt 结果）
+  _resizePending: false,    // 软键盘聚焦期间被推迟的视口重排
 
   async open(sceneId) {
     this.curSceneId = sceneId || startScene().id;
+    this._resizePending = false;
     this.initVars();
     document.getElementById('previewMask').classList.remove('hidden');
     await this.ensurePixi();
@@ -53,19 +55,60 @@ const Preview = {
 
   close() {
     this.clearTimers();
+    this.clearDomInputs();
+    this._resizePending = false;
     document.getElementById('previewMask').classList.add('hidden');
   },
 
   clearTimers() {
     this.timers.forEach(t => clearInterval(t));
     this.timers.length = 0;
-    this.domInputs.forEach(el => el.remove());
-    this.domInputs.length = 0;
     if (this.app) this.app.stage.removeAllListeners();   // 清掉拖动残留的 move/up
   },
 
+  /** 移除叠加在画布上的 DOM 输入框（与定时器清理分开，重建时可保留输入内容） */
+  clearDomInputs() {
+    this.domInputs.forEach(el => el.remove());
+    this.domInputs.length = 0;
+  },
+
+  /** 场景重建会丢弃 DOM 输入框与 PIXI 视图里的运行时状态，
+   *  重建前先快照：叠加输入框已输入的文本、聊天框频道与消息。
+   *  手机软键盘弹出（resize → 重建）时这些状态必须原样保留。 */
+  snapshotRuntime() {
+    const texts = {};
+    this.domInputs.forEach(el => {
+      const id = el.__node && el.__node.id;
+      if (id) texts[id] = el.value;
+    });
+    const widgets = {};
+    if (this.root && this.root.__views) {
+      this.root.__views.forEach((v, id) => {
+        if (v && v.__chatbox && v.__chatbox.getState) widgets[id] = v.__chatbox.getState();
+      });
+    }
+    return { texts, widgets };
+  },
+
+  /** 重建完成后回填 snapshotRuntime 记录的状态 */
+  restoreRuntime(draft) {
+    if (!draft) return;
+    this.domInputs.forEach(el => {
+      const id = el.__node && el.__node.id;
+      if (id && draft.texts[id] != null) el.value = draft.texts[id];
+    });
+    if (this.root && this.root.__views) {
+      this.root.__views.forEach((v, id) => {
+        const st = draft.widgets[id];
+        if (st && v && v.__chatbox && v.__chatbox.setState) v.__chatbox.setState(st);
+      });
+    }
+  },
+
   renderScene() {
+    const draft = this.snapshotRuntime();
     this.clearTimers();
+    this.clearDomInputs();
     const p = State.project;
     const base = p.scenes.find(s => s.id === this.curSceneId) || p.scenes[0];
     const titleEl = document.getElementById('previewTitle');   // 全屏预览已无标题栏，存在时才更新
@@ -85,6 +128,7 @@ const Preview = {
     this.fitStage();
 
     this.bindInteractions(scene);
+    this.restoreRuntime(draft);    // 重建后回填输入内容与聊天消息
     this.layoutInputs();          // DOM 输入框在 bindInteractions 中创建，需再定位一次
     this.startIdleDemo(scene);
     this.runScripts(scene);
@@ -253,14 +297,29 @@ const Preview = {
         this.close();
       }
     });
-    // 浏览器窗口变化：expand 模式下画布尺寸依赖视口，必须整场景重排才能铺满
+    // 浏览器窗口变化：expand 模式下画布尺寸依赖视口，必须整场景重排才能铺满。
+    // 但手机软键盘弹出/收起同样会触发 resize，此时叠加的 DOM 输入框正被聚焦，
+    // 重建会立刻销毁它并丢焦点，表现上就像整个页面被刷新。
+    // 故聚焦期间只记下待办，失焦后再补做重排。
     let rzTimer = 0;
-    window.addEventListener('resize', () => {
-      if (document.getElementById('previewMask').classList.contains('hidden')) return;
+    const schedule = () => {
       clearTimeout(rzTimer);
       rzTimer = setTimeout(() => {
-        if (!document.getElementById('previewMask').classList.contains('hidden')) this.renderScene();
-      }, 80);
+        if (document.getElementById('previewMask').classList.contains('hidden')) return;
+        const ae = document.activeElement;
+        if (ae && this.domInputs.indexOf(ae) >= 0) { this._resizePending = true; return; }
+        this._resizePending = false;
+        this.renderScene();
+      }, 120);
+    };
+    window.addEventListener('resize', schedule);
+    // iOS 上软键盘弹出不一定触发 window.resize，visualViewport 变化更可靠
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', schedule);
+    // 输入框失焦（键盘收起或点走）后补做被推迟的重排
+    window.addEventListener('focusout', () => {
+      if (!this._resizePending) return;
+      this._resizePending = false;
+      schedule();
     });
   },
 };
