@@ -90,7 +90,11 @@ check("生成 assets/ 与 scripts/", (d / "assets").is_dir() and (d / "scripts")
 check("复制内置脚本 7 个", len(list((d / "scripts").glob("*.js"))) == len(list((ROOT / "web" / "scripts").glob("*.js"))),
       "%d 个" % len(list((d / "scripts").glob("*.js"))))
 raw_index = (d / "index.html").read_bytes()
-check("index.html 为 LF 且 1960 字节", raw_index.count(b"\r\n") == 0 and len(raw_index) == 1960, "%d 字节" % len(raw_index))
+# 断言行为而非字节数：模板随功能演进会变长，硬编码长度只会变成噪音
+expect_index = shell.game_index_html().encode("utf-8")
+check("index.html 为 LF 且与模板逐字节一致",
+      raw_index.count(b"\r\n") == 0 and raw_index == expect_index,
+      "%d 字节（模板 %d 字节）" % (len(raw_index), len(expect_index)))
 saved = (d / "project.json").read_text(encoding="utf-8")
 check("project.json 中文不转义", "中文键" in saved and "\\u4e2d" not in saved)
 check("project.json 2 空格缩进", saved.splitlines()[1].startswith('  "'))
