@@ -3,6 +3,12 @@
  * ===================================================== */
 
 const STORAGE_KEY = 'idle-game-ide-project-v1';
+// 首次进入（localStorage 里没有工程）时自动生成的示例工程，其 id 记在这里。
+// 这个 id 的工程不落盘到 projects/<id>/——用户还没碰过它，落盘只会在磁盘上堆出
+// 从没创建过的空工程目录（每换一个浏览器 profile 就多一个）。
+// 标记存在独立的 key 里而不是工程对象上：否则它会跟着导出进 project.json、
+// 游戏包和 ZIP 产物，而且撤销/重做快照会把它带回来。
+const AUTO_ID_KEY = 'idle-game-ide-auto-id';
 
 const State = {
   project: null,
@@ -32,7 +38,26 @@ function loadProject() {
     }
   } catch (e) { console.warn('读取工程失败，使用默认工程', e); }
   State.project = defaultProject();
+  // 记下这个 id：它是自动生成的示例工程，用户没动过之前不落盘
+  try { localStorage.setItem(AUTO_ID_KEY, State.project.id); } catch (e) { /* 隐私模式忽略 */ }
   saveProjectNow();
+}
+
+/** 当前工程是否是「自动生成且用户尚未改动」的示例工程 */
+function isAutoCreatedProject() {
+  if (!State.project) return false;
+  try {
+    return localStorage.getItem(AUTO_ID_KEY) === State.project.id;
+  } catch (e) { return false; }
+}
+
+/** 用户碰过当前工程了：撤销「自动生成」标记，此后正常落盘 */
+function clearAutoCreated() {
+  try {
+    if (localStorage.getItem(AUTO_ID_KEY) === (State.project && State.project.id)) {
+      localStorage.removeItem(AUTO_ID_KEY);
+    }
+  } catch (e) { /* 隐私模式忽略 */ }
 }
 
 /** 旧工程数据迁移（本地读取 / JSON 导入共用） */
@@ -115,6 +140,8 @@ function saveProjectNow() {
 /** 标记有改动，防抖自动保存 */
 function markDirty() {
   State.dirty = true;
+  // 用户真正碰过这个工程了，此后才会落到 projects/<id>/
+  clearAutoCreated();
   const el = document.getElementById('saveStatus');
   if (el) { el.textContent = '保存中…'; el.classList.add('dirty'); }
   clearTimeout(State.saveTimer);

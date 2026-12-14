@@ -141,6 +141,26 @@ user_js.write_text("// 我改过的脚本", encoding="utf-8")
 req("/api/projects/pjt_pytest", "PUT", json.dumps(proj, ensure_ascii=False).encode("utf-8"))
 check("用户脚本不被覆盖", user_js.read_text(encoding="utf-8") == "// 我改过的脚本")
 
+print("[4c] 自动生成的示例工程不落盘")
+# 首次进入（localStorage 空）会生成示例工程。它不该落盘到 projects/<id>/：
+# 用户还没碰过它，落盘只会在磁盘上堆出从没创建过的空工程目录。
+# 闸门在 web/js/projects.js 的 _fsSave()，标记在 web/js/state.js 的 AUTO_ID_KEY。
+# 标记必须存独立的 localStorage key，不能挂在工程对象上——否则会跟着导出进
+# project.json / 游戏包 / ZIP 产物，而且撤销快照会把它带回来。
+_state_js = (ROOT / "web" / "js" / "state.js").read_text(encoding="utf-8")
+_projects_js = (ROOT / "web" / "js" / "projects.js").read_text(encoding="utf-8")
+_data_js = (ROOT / "web" / "js" / "data.js").read_text(encoding="utf-8")
+check("state.js 用独立 key 记录自动生成的工程", "AUTO_ID_KEY" in _state_js
+      and "localStorage.setItem(AUTO_ID_KEY" in _state_js)
+check("工程对象里没有 autoCreated 字段", "autoCreated" not in _data_js,
+      "（挂工程对象上会泄漏进导出产物）")
+check("_fsSave 会跳过未改动的示例工程",
+      "isAutoCreatedProject()" in _projects_js and "_fsSave" in _projects_js)
+check("markDirty 会撤销自动生成标记",
+      "clearAutoCreated();" in _state_js.split("function markDirty")[1][:400])
+check("改名会撤销自动生成标记",
+      "clearAutoCreated();" in _projects_js.split("rename(id)")[1][:1400])
+
 print("[5] 工具页源文件与内嵌块一致")
 # 工具页只在 tools/toolpages/ 下编辑，再由 build_toolpages.py 注入 index.html。
 # 这里守的是「忘了跑 build」这个最常见的失误：改了源文件却没注入，

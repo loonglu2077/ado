@@ -50,6 +50,10 @@ const Projects = {
   // 需通过 shell.py 启动才生效；纯静态服务器下 fetch 失败静默降级，不影响 IndexedDB 主存储
   _fsSave(rec) {
     if (!rec || !rec.id) return;
+    // 首次进入自动生成的示例工程不落盘：用户还没碰过它，落盘只会在磁盘上
+    // 堆出从没创建过的空工程目录（每换一个浏览器 profile 就多一个）。
+    // 用户一旦改动（markDirty）或改名，标记即被清除，此后正常落盘。
+    if (isAutoCreatedProject() && State.project && rec.id === State.project.id) return;
     fetch('api/projects/' + encodeURIComponent(rec.id), {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
@@ -135,6 +139,8 @@ const Projects = {
         rec.name = name;
         if (rec.data) rec.data.name = name;
         rec.updatedAt = Date.now();
+        // 改名算用户碰过这个工程：先撤销自动生成标记，再 put（put 内部就会落盘）
+        if (rec.id === State.project.id) clearAutoCreated();
         this.put(rec).then(() => {
           if (id === State.project.id) {
             State.project.name = name;
