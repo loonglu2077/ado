@@ -80,6 +80,21 @@ def build(clean: bool, console: bool = False) -> int:
         shutil.move(str(src_projects), str(projects_backup))
         print(f"[build] 已暂存可写数据 {src_projects} -> {projects_backup}")
 
+    def restore_projects() -> None:
+        """把暂存的 projects/ 放回 dist（幂等：已还原过就跳过）。
+
+        PyInstaller COLLECT 会整目录重建 dist/<app>/，暂存期间若构建中途失败，
+        原代码只在成功路径还原，用户的工程会滞留在 .dist_projects_backup。
+        """
+        if not had_projects or not projects_backup.exists():
+            return
+        dst = ROOT / "dist" / (APP_NAME + ("-console" if console else "")) / "projects"
+        if dst.exists():
+            return
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(projects_backup), str(dst))
+        print(f"[build] 已还原可写数据 {dst}")
+
     args = [
         str(ROOT / "shell.py"),
         "--name", APP_NAME if not console else APP_NAME + "-console",
@@ -104,15 +119,21 @@ def build(clean: bool, console: bool = False) -> int:
     print("[build] PyInstaller 开始打包…")
     print("[build] " + " ".join(args[:1] + args[1:3]))
     try:
-        PyInstaller.__main__.run(args)
-    except SystemExit as exc:
-        # PyInstaller 内部会 sys.exit()；构建成功时它也可能带非 0 码出来，
-        # 所以这里不看退出码，一律以产物是否存在为准（下面统一校验）。
-        if exc.code not in (0, None):
-            print(f"[build] PyInstaller 退出码 {exc.code}，继续校验产物…")
+        try:
+            PyInstaller.__main__.run(args)
+        except SystemExit as exc:
+            # PyInstaller 内部会 sys.exit()；构建成功时它也可能带非 0 码出来，
+            # 所以这里不看退出码，一律以产物是否存在为准（下面统一校验）。
+            if exc.code not in (0, None):
+                print(f"[build] PyInstaller 退出码 {exc.code}，继续校验产物…")
+    except BaseException:
+        # 打包失败也必须把暂存的工程数据放回去，否则用户的工程会随备份目录一起丢。
+        restore_projects()
+        raise
 
     target = ROOT / "dist" / (APP_NAME + ("-console" if console else ""))
     if not target.exists():
+        restore_projects()
         print(f"[build] 打包失败：未找到 {target}", file=sys.stderr)
         return 1
 
@@ -134,12 +155,7 @@ def build(clean: bool, console: bool = False) -> int:
         print(f"[build] 网页资源副本：{web_dir}")
 
     # 还原/初始化可写数据目录，保持与旧 dist 布局一致
-    dst_projects = target / "projects"
-    if had_projects:
-        shutil.move(str(projects_backup), str(dst_projects))
-        print(f"[build] 已还原可写数据 {dst_projects}")
-    elif not dst_projects.exists():
-        dst_projects.mkdir()
+    restore_projects()
 
     size = sum(p.stat().st_size for p in target.rglob("*") if p.is_file())
     print(f"[build] 完成：{target}  ({size / 1048576:.1f} MB)")

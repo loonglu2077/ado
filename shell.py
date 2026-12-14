@@ -154,13 +154,18 @@ def game_index_html() -> str:
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>加载中…</title>
 <link rel="stylesheet" href="../../css/style.css">
 <style>
 /* ---- 运行包覆盖样式：手机竖版全屏，无标题栏无关闭钮 ---- */
-body { overflow: hidden; }
-#previewMask { background: #000; }
+html, body { height: 100%; overflow: hidden; margin: 0; background: #000; }
+/* 移动端地址栏收放时 100vh 与实际可视高度不一致，改用动态视口单位 */
+#previewMask {
+  background: #000;
+  width: 100vw; height: 100vh;
+  height: 100dvh;
+}
 .preview-fab, #btnClosePreview { display: none !important; }
 </style>
 </head>
@@ -185,10 +190,15 @@ function toast(msg, ms) {
   __toastTimer = setTimeout(() => el.classList.add('hidden'), ms || 1800);
 }
 </script>
+<script src="../../vendor/pixi.min.js"></script>
 <script src="../../js/widgets-data.js"></script>
 <script src="../../js/richtext-markup.js"></script>
-<script src="../../js/render.js"></script>
-<script src="../../js/preview-dom.js"></script>
+<script src="../../js/pathfind.js"></script>
+<script src="../../js/render-kit.js"></script>
+<script src="../../js/pixi-render.js"></script>
+<script src="../../js/preview.js"></script>
+<script src="../../js/preview-interactions.js"></script>
+<script src="../../js/preview-fx.js"></script>
 <script>
 /* ---- 启动：拉取最新工程数据，全屏运行 ---- */
 fetch('project.json?t=' + Date.now())

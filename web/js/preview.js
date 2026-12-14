@@ -244,7 +244,9 @@ const Preview = {
   },
 
   init() {
-    document.getElementById('btnClosePreview').addEventListener('click', () => this.close());
+    // 运行包入口没有关闭钮（全屏运行），此处必须容错
+    const btnClose = document.getElementById('btnClosePreview');
+    if (btnClose) btnClose.addEventListener('click', () => this.close());
     // 全屏预览下点黑边不再关闭（易误触），退出走 Esc / 右上角悬浮关闭钮
     window.addEventListener('keydown', e => {
       if (e.key === 'Escape' && !document.getElementById('previewMask').classList.contains('hidden')) {
