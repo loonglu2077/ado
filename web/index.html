@@ -9368,6 +9368,21 @@
     background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='9' height='6'><path d='M1 1l3.5 3.5L8 1' fill='none' stroke='%23ffffff' stroke-opacity='.55' stroke-width='1.4' stroke-linecap='round'/>\Ssvg>");
   }
 
+  /* 展开的原生弹层由 UA 绘制，背景永远是白的——继承来的白色文字会
+     白字白底，整列变成空白。这里把 option 的文字和背景都钉成深色，
+     弹层里就是深字浅底，选中项靠 UA 高亮区分。
+     （appearance:none 只影响收起时的外观，管不到弹出层） */
+  .tb-select option,
+  .topbar.is-dark .tb-select option {
+    color: #1d1c1a;
+    background-color: #ffffff;
+  }
+  .tb-select option:checked,
+  .topbar.is-dark .tb-select option:checked {
+    color: #1d1c1a;
+    background-color: #d6dbe8;
+  }
+
   /* ── 预览区 ─────────────────────────────────────────── */
   .viewport {
     flex: 1 1 auto;
