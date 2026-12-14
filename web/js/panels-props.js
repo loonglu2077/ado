@@ -319,6 +319,13 @@ Object.assign(Panels, {
         }
         break;
       }
+      case 'talenttree': {
+        const unlocked = Array.isArray(P.unlocked) ? P.unlocked.length : 0;
+        extra = row('标题', txt('title', P.title != null ? P.title : '流派天赋树'))
+          + row('天赋点', num('points', P.points != null ? P.points : 5))
+          + row('已解锁', `<span style="flex:1;opacity:.8">${unlocked} 个</span><button class="tb-btn" id="ppTalentReset" style="flex:0 0 auto;padding:5px 10px">重置</button>`);
+        break;
+      }
       case 'healthbar': extra = row('血量%', num('value', P.value)); break;
       case 'minimap': {
         const roleOpts = [['', '（不绑定）']].concat(
@@ -483,6 +490,15 @@ Object.assign(Panels, {
     // 行为脚本导入按钮（动画/容器组件有）
     const impScript = document.getElementById('ppImportScript');
     if (impScript) impScript.addEventListener('click', () => this.importScript(n));
+    const tReset = document.getElementById('ppTalentReset');
+    if (tReset) tReset.addEventListener('click', () => {
+      pushUndo();
+      n.props.unlocked = [];
+      markDirty();
+      App.refreshCanvasOnly();
+      this.refreshCurrentThumb();
+      this.renderProps();
+    });
   },
 
   /** 导入运行目录下的 js 行为脚本并绑定到节点（同名文件覆盖更新） */

@@ -16,6 +16,34 @@ const WIDGET_DEMO = {
   skillIcons: ['🗡️', '🔥', '❄️', '⚡', '🛡️', '💫', '🏹', '☠️', '🌀', '💥', '🌿', '🔮'],
   skillKeys: ['1', '2', '3', '4', '5', '6', 'Q', 'W', 'E', 'R', 'T', 'Y'],
 
+  // 流派天赋树：默认三派，每派三层天赋，后一层需要先解锁前置天赋
+  talentBranches: [
+    {
+      id: 'sword', name: '攻击', color: '#ffb454',
+      talents: [
+        { id: 'sword1', name: '勇猛', icon: '⚔️', cost: 1, require: [], desc: '攻击力 +5' },
+        { id: 'sword2', name: '破甲', icon: '🪓', cost: 1, require: ['sword1'], desc: '无视目标 10% 防御' },
+        { id: 'sword3', name: '狂暴', icon: '💥', cost: 2, require: ['sword2'], desc: '暴击率 +15%' },
+      ],
+    },
+    {
+      id: 'body', name: '防御', color: '#58c26a',
+      talents: [
+        { id: 'body1', name: '铁壁', icon: '🛡️', cost: 1, require: [], desc: '防御力 +5' },
+        { id: 'body2', name: '坚韧', icon: '❤️', cost: 1, require: ['body1'], desc: '生命上限 +50' },
+        { id: 'body3', name: '不屈', icon: '💪', cost: 2, require: ['body2'], desc: '受到致命伤害时保留 1 点生命' },
+      ],
+    },
+    {
+      id: 'spirit', name: '治疗', color: '#6fb7ff',
+      talents: [
+        { id: 'spirit1', name: '回春术', icon: '🌿', cost: 1, require: [], desc: '治疗效果 +10%' },
+        { id: 'spirit2', name: '愈合', icon: '💚', cost: 1, require: ['spirit1'], desc: '每秒恢复 1% 最大生命' },
+        { id: 'spirit3', name: '生命之泉', icon: '✨', cost: 2, require: ['spirit2'], desc: '受到治疗时额外恢复 20% 生命' },
+      ],
+    },
+  ],
+
   // 聊天框：常见频道固定色 + 演示消息（支持 BBCode 标记）
   chatColors: { '系统': '#ffd76a', '世界': '#ff9ad5', '队伍': '#6fb7ff', '公会': '#8fe08f', '提示': '#9ad0a0', '综合': '#d8dce6' },
   chatMsgs: [

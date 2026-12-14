@@ -50,6 +50,7 @@ const WIDGET_DEFS = {
   svgpath:    { label: '路径动画', en: 'SVGPath',    cat: 'game', w: 200, h: 200, props: { path: 'M 20 100 C 60 20 140 180 180 100', src: '', duration: 3, loop: true, showPath: true, size: 14, color: '#ffd76a' } },
   chatbox:    { label: '聊天框', en: 'ChatBox',     cat: 'game', w: 370, h: 180, props: { tabs: '综合,世界,队伍,公会', size: 14, opacity: 0.8 } },
   joystick:   { label: '虚拟摇杆', en: 'Joystick',  cat: 'game', w: 140, h: 140, props: { color: '#dbe9ff', opacity: 0.85, deadZone: 0.12, bindRole: '', flipFollow: true } },
+  talenttree: { label: '流派天赋树', en: 'TalentTree', cat: 'game', w: 330, h: 360, props: { title: '流派天赋树', points: 5, unlocked: [] } },
 };
 
 /** 组件分类 */

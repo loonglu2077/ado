@@ -1363,6 +1363,85 @@ const PixiRender = (function () {
         break;
       }
 
+      case 'talenttree': {
+        const branches = WIDGET_DEMO.talentBranches || [];
+        const unlocked = Array.isArray(p.unlocked) ? p.unlocked : [];
+        const points = p.points != null ? +p.points || 0 : 5;
+        const pad = 12, titleH = 32, headerH = 24;
+        const cols = Math.max(1, branches.length);
+        const colW = (w - pad * 2) / cols;
+        const top = titleH + headerH + 8;
+        const rows = Math.max(1, ...branches.map(b => (b.talents || []).length));
+        const rowH = Math.max(52, (h - top - 12) / rows);
+        const bg = new PIXI.Graphics();
+        fillRoundRect(bg, 0, 0, w, h, 10, '#1b2133', .96);
+        strokeRoundRect(bg, 0, 0, w, h, 10, 1.5, '#3a425c');
+        view.addChild(bg);
+        const t = txt(p.title || '流派天赋树', { size: 15, color: '#e8edf8', bold: true });
+        t.x = pad; t.y = 9;
+        view.addChild(t);
+        const pt = txt('天赋点 ' + points, { size: 12, color: '#ffd76a', bold: true });
+        pt.anchor.set(1, 0);
+        pt.x = w - pad; pt.y = 11;
+        view.addChild(pt);
+        const links = new PIXI.Graphics();
+        view.addChild(links);
+        const nodes = new PIXI.Graphics();
+        view.addChild(nodes);
+        const hit = [], byId = {};
+        branches.forEach((b, bi) => {
+          const colX = pad + bi * colW;
+          const cx = colX + colW / 2;
+          const header = new PIXI.Graphics();
+          fillRoundRect(header, colX + 3, titleH + 4, colW - 6, headerH - 2, 5, b.color || '#6fb7ff', .18);
+          view.addChild(header);
+          const hd = txt(b.name || ('流派' + (bi + 1)), { size: 12, color: b.color || '#8fb3ff', bold: true });
+          hd.anchor.set(.5, 0);
+          hd.x = cx; hd.y = titleH + 7;
+          view.addChild(hd);
+          const list = b.talents || [];
+          const r = Math.max(13, Math.min(22, Math.min(colW * .28, rowH * .28)));
+          const cyOf = i => top + i * rowH + r + 4;
+          for (let i = 0; i < list.length - 1; i++) {
+            links.moveTo(cx, cyOf(i) + r + 12).lineTo(cx, cyOf(i + 1) - r)
+              .stroke({ width: 1.5, color: b.color || '#6fb7ff', alpha: .45 });
+          }
+          list.forEach((tal, i) => {
+            byId[tal.id] = tal;
+            const cy = cyOf(i);
+            const owned = unlocked.includes(tal.id);
+            const canBuy = !owned && (tal.require || []).every(id => unlocked.includes(id));
+            const col = b.color || '#6fb7ff';
+            if (owned) {
+              nodes.circle(cx, cy, r).fill({ color: col, alpha: .32 });
+              nodes.circle(cx, cy, r).stroke({ width: 2, color: col, alpha: 1 });
+            } else if (canBuy) {
+              nodes.circle(cx, cy, r).fill({ color: 0x222b42, alpha: 1 });
+              nodes.circle(cx, cy, r).stroke({ width: 2, color: col, alpha: .85 });
+            } else {
+              nodes.circle(cx, cy, r).fill({ color: 0x1a2030, alpha: 1 });
+              nodes.circle(cx, cy, r).stroke({ width: 1, color: 0x4a546e, alpha: .8 });
+            }
+            const ic = txt(tal.icon || '★', { size: Math.max(12, Math.round(r * 1.05)) });
+            ic.anchor.set(.5);
+            ic.x = cx; ic.y = cy;
+            ic.alpha = owned || canBuy ? 1 : .45;
+            view.addChild(ic);
+            const nm = txt(tal.name || tal.id, { size: 10, color: owned ? '#ffffff' : (canBuy ? '#cfd9f2' : '#707a94') });
+            nm.anchor.set(.5, 0);
+            nm.x = cx; nm.y = cy + r + 4;
+            view.addChild(nm);
+            const badge = txt(String(Math.max(0, +tal.cost || 0)) + '点', { size: 8, color: owned ? '#9be7a8' : '#8b96ad' });
+            badge.anchor.set(.5, 0);
+            badge.x = cx; badge.y = cy + r + 18;
+            view.addChild(badge);
+            hit.push({ x: cx - colW / 2, y: cy - r - 4, w: colW, h: Math.min(rowH, r * 2 + 36), talent: tal });
+          });
+        });
+        view.__talenttree = { hit, byId };
+        break;
+      }
+
       case 'healthbar': {
         const v = Math.max(0, Math.min(100, +p.value || 0));
         const r = h / 2;

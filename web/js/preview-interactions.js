@@ -289,6 +289,33 @@ Object.assign(Preview, {
         });
       }
 
+      if (node.type === 'talenttree' && v.__talenttree) {
+        const tt = v.__talenttree;
+        v.eventMode = 'static';
+        v.cursor = 'pointer';
+        v.on('pointertap', e => {
+          const lp = v.toLocal(e.global);
+          const slot = tt.hit.find(it => lp.x >= it.x && lp.x <= it.x + it.w && lp.y >= it.y && lp.y <= it.y + it.h);
+          if (!slot) return;
+          const tal = slot.talent;
+          const owned = Array.isArray(node.props.unlocked) ? node.props.unlocked.slice() : [];
+          if (owned.includes(tal.id)) { toast('已解锁：' + tal.name, 1800); return; }
+          const missing = (tal.require || []).filter(id => !owned.includes(id));
+          if (missing.length) {
+            const names = missing.map(id => (tt.byId[id] && tt.byId[id].name) || id).join('、');
+            toast('需要先解锁：' + names, 2200);
+            return;
+          }
+          const cost = Math.max(0, +tal.cost || 0);
+          const cur = node.props.points != null ? +node.props.points || 0 : 5;
+          if (cur < cost) { toast('天赋点不足（需要 ' + cost + ' 点）', 2000); return; }
+          node.props.unlocked = owned.concat(tal.id);
+          node.props.points = cur - cost;
+          toast('已解锁：' + tal.name + (tal.desc ? ' · ' + tal.desc : ''), 2200);
+          this.renderScene();
+        });
+      }
+
       if (node.type === 'chatbox' && v.__chatbox) {
         const cb = v.__chatbox;
         // 底部输入栏：隐藏 PIXI 占位提示，叠加真实 DOM 输入框（给右侧纸飞机留出点击区）

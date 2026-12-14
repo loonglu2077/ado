@@ -87,6 +87,7 @@ Object.assign(Panels, {
         case 'avatar': return '#3d4a6b';
         case 'currency': return 'rgba(0,0,0,.6)';
         case 'joystick': return 'rgba(210,225,255,.28)';
+        case 'talenttree': return '#1b2133';
         default: return 'rgba(120,130,160,.5)';
       }
     };
@@ -100,6 +101,32 @@ Object.assign(Panels, {
         g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.55)'; g.stroke();
         g.beginPath(); g.arc(cx, cy, rr * .42, 0, Math.PI * 2);
         g.fillStyle = 'rgba(235,242,255,.7)'; g.fill();
+        return;
+      }
+      if (n.type === 'talenttree') {
+        const branches = WIDGET_DEMO.talentBranches || [];
+        g.fillStyle = '#1b2133';
+        g.fillRect(n.x * k, n.y * k, n.w * k, n.h * k);
+        const cols = Math.max(1, branches.length);
+        branches.forEach((b, bi) => {
+          const cx = n.x * k + (bi + 0.5) * n.w * k / cols;
+          const colTop = n.y * k + n.h * k * 0.22;
+          g.strokeStyle = b.color;
+          g.lineWidth = 1;
+          g.globalAlpha = .55;
+          g.beginPath();
+          g.moveTo(cx, colTop);
+          g.lineTo(cx, n.y * k + n.h * k * 0.86);
+          g.stroke();
+          g.globalAlpha = 1;
+          b.talents.forEach((t, ti) => {
+            const cy = colTop + ti * (n.h * k * 0.24);
+            const rr = Math.max(1.5, Math.min(n.w * k / cols, n.h * k) * .09);
+            g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2);
+            g.fillStyle = '#2b3450'; g.fill();
+            g.strokeStyle = b.color; g.lineWidth = 1; g.stroke();
+          });
+        });
         return;
       }
       g.fillStyle = colorOf(n);
