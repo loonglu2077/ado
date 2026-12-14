@@ -75,8 +75,6 @@ const Toolbar = {
     });
 
     document.getElementById('btnPanelDelScene').addEventListener('click', () => this.delSceneDialog());
-
-    document.getElementById('btnPreview').addEventListener('click', () => this.openDebugWindow(State.project.currentSceneId));
   },
 
   /* 场景新建/删除对话框（顶栏按钮与「界面预览」面板头部共用） */
@@ -126,42 +124,6 @@ const Toolbar = {
           toast('场景已删除');
         },
       });
-  },
-
-  /* ================= 调试窗口 ================= */
-
-  /** 调试：把当前场景用运行时打包成独立窗口弹出，编辑器不被打断。
-   *  Qt 壳层：window.open 的接管在 PySide6 下不可用（createWindow 返回的页面不导航），
-   *  自定义 scheme 又不触发导航回调，故导航到同源 /app-debug/ 路径由壳层拦截弹窗。
-   *  系统浏览器：原生 window.open + 运行时打包写入。 */
-  async openDebugWindow(sceneId) {
-    if (!sceneId) { toast('当前没有可调试的场景'); return; }
-    if (/QtWebEngine/i.test(navigator.userAgent)) {
-      // 带上工程设计尺寸，壳层据此按设计比例开窗，预览才能铺满无黑边
-      const p = State.project;
-      const q = '?dw=' + (p.designW | 0) + '&dh=' + (p.designH | 0);
-      location.href = location.origin + '/app-debug/open/' + sceneId + q;
-      return;
-    }
-    // 浏览器路径：必须在用户手势栈内同步开窗，await 之后会被当脚本弹窗拦截
-    const w = window.open('', '_blank');
-    if (!w) { toast('弹窗被拦截，改为全屏预览'); Preview.open(sceneId); return; }
-    w.document.write('<!DOCTYPE html><html><body style="background:#0d0f14;color:#8b93a7;'
-      + 'font:13px/1.6 sans-serif;display:flex;align-items:center;justify-content:center;'
-      + 'height:100vh;margin:0">正在构建调试窗口…</body></html>');
-    try {
-      const p = State.project;
-      const cfg = { name: (p.name || '123IDE') + ' · 调试', startSceneId: sceneId || '', iconUrl: '' };
-      const html = await this.buildGameHtml(cfg, { inlinePixi: true });
-      w.document.open();
-      w.document.write(html);
-      w.document.close();
-    } catch (err) {
-      console.warn('调试窗口构建失败', err);
-      w.close();
-      toast('调试窗口构建失败：' + err.message);
-      Preview.open(sceneId);
-    }
   },
 
   /* ================= 视图选项 ================= */
