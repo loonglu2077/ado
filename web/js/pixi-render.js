@@ -1309,31 +1309,44 @@ const PixiRender = (function () {
 
       case 'skillbar': {
         const slots = Math.max(1, Math.min(12, p.slots | 0 || 6));
-        const gap = 6;
-        const row = w > h;                               // 自动适应：宽>高横排，否则竖排
-        const sw = row ? (w - (slots - 1) * gap) / slots : w;
-        const sh = row ? h : (h - (slots - 1) * gap) / slots;
+        const gap = Math.max(0, p.gap != null ? +p.gap || 0 : 6);
+        const row = p.layout === 'row' ? true : p.layout === 'col' ? false : w > h; // 自动适应：宽>高横排，否则竖排
+        const sw = row ? Math.max(4, (w - (slots - 1) * gap) / slots) : w;
+        const sh = row ? h : Math.max(4, (h - (slots - 1) * gap) / slots);
         const ICONS = WIDGET_DEMO.skillIcons, KEYS = WIDGET_DEMO.skillKeys;
-        const isz = Math.max(10, Math.min(26, Math.round(Math.min(sw, sh) * .5)));
+        const projSkills = (typeof State !== 'undefined' && State.project && Array.isArray(State.project.skills)) ? State.project.skills : [];
+        const bindIds = Array.isArray(p.skills) ? p.skills : [];
+        const baseIcon = p.iconSize | 0;
+        const isz = baseIcon > 0 ? baseIcon : Math.max(10, Math.min(26, Math.round(Math.min(sw, sh) * .5)));
+        const bgColor = p.bgColor || '#16181f';
+        const borderColor = p.borderColor || '#3a3f52';
+        const showKey = p.showKey !== false;
+        const showCd = p.cooldown !== false;
         const g = new PIXI.Graphics();     // 底层：格子背景/边框
         const ov = new PIXI.Graphics();    // 顶层：冷却遮罩
         const icons = [], nums = [];       // 图标/快捷键 与 倒计时数字（控制层级）
+        const hit = [], boundSkills = [];
         for (let i = 0; i < slots; i++) {
           const x = row ? i * (sw + gap) : 0;
           const y = row ? 0 : i * (sh + gap);
-          const cd = (i % 3 === 2);                      // 确定性冷却演示：每第3格
-          const remain = ((i * 7) % 8) + 1;              // 倒计时秒数 1..8
-          const frac = remain / 9;                       // 遮罩高度占比
-          fillRoundRect(g, x, y, sw, sh, 4, 0x16181f);
-          strokeRoundRect(g, x, y, sw, sh, 4, 1, 0x3a3f52);
-          const ic = txt(ICONS[i % ICONS.length], { size: isz });
+          hit.push({ x, y, w: sw, h: sh });
+          const sk = bindIds[i] ? projSkills.find(s => s.id === bindIds[i]) : null;
+          boundSkills.push(sk || null);
+          const cd = showCd && (sk ? (+sk.cooldown || 0) > 0 : (i % 3 === 2)); // 确定性冷却演示：每第3格
+          const remain = sk ? Math.max(1, Math.round(+sk.cooldown || 1)) : (((i * 7) % 8) + 1); // 倒计时秒数 1..8
+          const frac = Math.min(1, remain / 9);            // 遮罩高度占比
+          fillRoundRect(g, x, y, sw, sh, 4, bgColor);
+          strokeRoundRect(g, x, y, sw, sh, 4, 1, borderColor);
+          const ic = txt((sk && sk.icon) || ICONS[i % ICONS.length], { size: isz });
           ic.anchor.set(.5);
           ic.x = x + sw / 2; ic.y = y + sh / 2;
           if (cd) ic.alpha = .5;
           icons.push(ic);
-          const key = txt(KEYS[i % KEYS.length], { size: 9, color: '#cfd6ea', bold: true });
-          key.x = x + 3; key.y = y + 1;
-          icons.push(key);
+          if (showKey) {
+            const key = txt(KEYS[i % KEYS.length], { size: 9, color: '#cfd6ea', bold: true });
+            key.x = x + 3; key.y = y + 1;
+            icons.push(key);
+          }
           if (cd) {
             ov.roundRect(x + 1, y + 1, sw - 2, Math.max(1, (sh - 2) * frac), 3).fill({ color: 0x080a10, alpha: .62 });
             const num = txt(remain, { size: 15, color: '#ffffff', bold: true, shadow: true });
@@ -1346,6 +1359,7 @@ const PixiRender = (function () {
         icons.forEach(c => view.addChild(c));
         view.addChild(ov);
         nums.forEach(c => view.addChild(c));
+        view.__skillbar = { hit, skills: boundSkills };
         break;
       }
 

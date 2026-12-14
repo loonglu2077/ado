@@ -305,7 +305,20 @@ Object.assign(Panels, {
         break;
       }
       case 'currency': extra = row('数量', num('amount', P.amount)) + row('类型', select('kind', P.kind, [['gold', '金币'], ['blue', '钻石']])); break;
-      case 'skillbar': extra = row('格子数', num('slots', P.slots)); break;
+      case 'skillbar': {
+        const skills = State.project.skills || [];
+        const sOpts = [['', '（演示图标）']].concat(skills.map(s => [s.id, (s.icon ? s.icon + ' ' : '') + s.name]));
+        const slotN = Math.max(1, Math.min(12, P.slots | 0 || 5));
+        const bound = Array.isArray(P.skills) ? P.skills : [];
+        extra = pair('格子数', num('slots', P.slots != null ? P.slots : 5), '间距', num('gap', P.gap != null ? P.gap : 6))
+          + pair('排列方向', select('layout', P.layout || 'auto', [['auto', '自动'], ['row', '横向'], ['col', '纵向']]), '图标大小', num('iconSize', P.iconSize != null ? P.iconSize : 0))
+          + pair('快捷键', check('showKey', P.showKey !== false), '冷却演示', check('cooldown', P.cooldown !== false))
+          + pair('背景色', color('bgColor', P.bgColor || '#16181f'), '边框色', color('borderColor', P.borderColor || '#3a3f52'));
+        for (let i = 0; i < slotN; i++) {
+          extra += row('技能' + (i + 1), `<select data-skill-slot="${i}">${sOpts.map(([v, t]) => `<option value="${v}" ${String(bound[i] || '') === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`);
+        }
+        break;
+      }
       case 'healthbar': extra = row('血量%', num('value', P.value)); break;
       case 'minimap': {
         const roleOpts = [['', '（不绑定）']].concat(
@@ -411,7 +424,22 @@ Object.assign(Panels, {
         markDirty();
         App.refreshCanvasOnly();
         this.refreshCurrentThumb();
-        if (key === 'action' || (key === 'items' && (n.type === 'navbar' || n.type === 'tabs'))) this.renderProps();
+        if (key === 'action' || (key === 'items' && (n.type === 'navbar' || n.type === 'tabs')) || (key === 'slots' && n.type === 'skillbar')) this.renderProps();
+      });
+    });
+
+    // 技能栏：每个格子绑定一个技能管理里的技能
+    body.querySelectorAll('[data-skill-slot]').forEach(el => {
+      el.addEventListener('change', () => {
+        pushUndo();
+        const idx = +el.dataset.skillSlot;
+        const arr = Array.isArray(n.props.skills) ? n.props.skills.slice() : [];
+        while (arr.length < idx + 1) arr.push('');
+        arr[idx] = el.value;
+        n.props.skills = arr;
+        markDirty();
+        App.refreshCanvasOnly();
+        this.refreshCurrentThumb();
       });
     });
 

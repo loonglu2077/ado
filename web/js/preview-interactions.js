@@ -275,6 +275,20 @@ Object.assign(Preview, {
         });
       }
 
+      if (node.type === 'skillbar' && v.__skillbar) {
+        const sb = v.__skillbar;
+        v.eventMode = 'static';
+        v.cursor = 'pointer';
+        v.on('pointertap', e => {
+          const lp = v.toLocal(e.global);
+          const i = sb.hit.findIndex(it => lp.x >= it.x && lp.x <= it.x + it.w && lp.y >= it.y && lp.y <= it.y + it.h);
+          if (i < 0) return;
+          const sk = sb.skills[i];
+          if (sk) toast('使用技能：' + sk.name + (sk.cost ? '（消耗 ' + sk.cost + '）' : ''), 2000);
+          else toast('技能栏 第 ' + (i + 1) + ' 格', 1600);
+        });
+      }
+
       if (node.type === 'chatbox' && v.__chatbox) {
         const cb = v.__chatbox;
         // 底部输入栏：隐藏 PIXI 占位提示，叠加真实 DOM 输入框（给右侧纸飞机留出点击区）
