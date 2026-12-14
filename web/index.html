@@ -9237,13 +9237,18 @@
     --accent:     #1d1c1a;
     --danger:     #c2452f;
     --ok:         #3f8f5f;
+    /* 跟随工程时由 applyBackdrop() 整组覆盖；没工程就退回上面这套纸色 */
+    --vp-bg:      var(--paper);
+    --vp-line:    rgba(0,0,0,.028);
+    --vp-ring:    rgba(0,0,0,.10);
+    --scrim:      rgba(246,244,239,.82);
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   html, body { height: 100%; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC",
                  "Hiragino Sans GB", "Microsoft YaHei", Roboto, sans-serif;
-    background: var(--paper);
+    background: var(--vp-bg);
     color: var(--ink);
     display: flex; flex-direction: column;
     overflow: hidden;
@@ -9258,9 +9263,10 @@
     flex: 0 0 auto;
     display: flex; align-items: center; gap: 8px;
     padding: 0 14px; height: 44px;
-    background: var(--paper);
-    border-bottom: 1px solid var(--line);
+    background: var(--vp-bg);
+    border-bottom: 1px solid var(--vp-line);
     white-space: nowrap;
+    transition: background-color .25s ease;
   }
   .tb-label { color: var(--ink-3); font-size: 12px; flex: 0 0 auto; }
   .tb-spacer { flex: 1 1 auto; }
@@ -9336,6 +9342,32 @@
   }
   .tb-btn.ghost:hover { border-color: #cfc9bd; color: var(--ink); opacity: 1; }
 
+  /* ── 深色工程（跟随工程底色后整页转深）─────────────────
+     放在所有基础样式之后，靠顺序覆盖，不依赖特异性博弈 */
+  .topbar.is-dark .tb-label,
+  .topbar.is-dark .tb-pct { color: rgba(255,255,255,.5); }
+  .topbar.is-dark .tb-dim { color: rgba(255,255,255,.72); }
+  .topbar.is-dark .tb-device svg { color: rgba(255,255,255,.6); }
+
+  .topbar.is-dark .tb-select,
+  .topbar.is-dark .tb-icon,
+  .topbar.is-dark .tb-btn.ghost {
+    background-color: rgba(255,255,255,.07);
+    border-color: rgba(255,255,255,.16);
+    color: rgba(255,255,255,.86);
+  }
+  .topbar.is-dark .tb-select:hover,
+  .topbar.is-dark .tb-icon:hover,
+  .topbar.is-dark .tb-btn.ghost:hover {
+    background-color: rgba(255,255,255,.12);
+    border-color: rgba(255,255,255,.26);
+  }
+  .topbar.is-dark .tb-icon:active { background: rgba(255,255,255,.16); }
+  /* 下拉箭头换成白色，深底上才看得见 */
+  .topbar.is-dark .tb-select {
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='9' height='6'><path d='M1 1l3.5 3.5L8 1' fill='none' stroke='%23ffffff' stroke-opacity='.55' stroke-width='1.4' stroke-linecap='round'/>\Ssvg>");
+  }
+
   /* ── 预览区 ─────────────────────────────────────────── */
   .viewport {
     flex: 1 1 auto;
@@ -9343,11 +9375,14 @@
     overflow: hidden;
     display: flex; align-items: center; justify-content: center;
     padding: 22px;
-    /* 参考图的极淡网格底纹 */
+    /* 底色跟随工程：applyBackdrop() 会把 --vp-bg 换成起始场景的铺底色，
+       网格与手机描边随之在深浅两套里切换。取不到工程时退回纸色。 */
+    background-color: var(--vp-bg);
     background-image:
-      linear-gradient(to right, rgba(0,0,0,.028) 1px, transparent 1px),
-      linear-gradient(to bottom, rgba(0,0,0,.028) 1px, transparent 1px);
+      linear-gradient(to right, var(--vp-line) 1px, transparent 1px),
+      linear-gradient(to bottom, var(--vp-line) 1px, transparent 1px);
     background-size: 28px 28px;
+    transition: background-color .25s ease;
   }
   .scaler {
     transform-origin: center center;
@@ -9362,6 +9397,7 @@
     border-radius: 56px;
     background: linear-gradient(150deg, #4a4a4d 0%, #2b2b2e 28%, #1a1a1c 62%, #333336 100%);
     box-shadow:
+      0 0 0 1px var(--vp-ring),
       0 1px 1px rgba(255,255,255,.35) inset,
       0 -1px 1px rgba(0,0,0,.5) inset,
       0 2px 5px rgba(0,0,0,.18),
@@ -9384,14 +9420,14 @@
     position: relative;
     overflow: hidden;
     border-radius: 44px;
-    background: #fff;
+    background: var(--vp-bg);
     box-shadow: 0 0 0 1px rgba(0,0,0,.55);
   }
   .screen iframe {
     display: block;
     width: 100%; height: 100%;
     border: 0;
-    background: #fff;
+    background: transparent;
   }
 
   /* 屏幕内提示（无工程 / 加载中 / 失败） */
@@ -9401,10 +9437,14 @@
     align-items: center; justify-content: center;
     gap: 10px; padding: 28px;
     text-align: center;
-    background: var(--paper);
+    background: var(--vp-bg);
     color: var(--ink-3);
     font-size: 12px; line-height: 1.7;
   }
+  /* 深色工程：提示文字跟着转浅，否则灰字压在深底上看不见 */
+  .is-dark .screen-msg { color: rgba(255,255,255,.55); }
+  .is-dark .screen-msg .big { color: rgba(255,255,255,.82); }
+  .is-dark .spin { border-color: rgba(255,255,255,.16); border-top-color: rgba(255,255,255,.7); }
   .screen-msg .big { font-size: 13px; color: var(--ink-2); font-weight: 500; }
   .screen-msg.hidden { display: none; }
   .spin {
@@ -9420,7 +9460,7 @@
   .qr-layer {
     position: absolute; inset: 0;
     display: flex; align-items: center; justify-content: center;
-    background: rgba(246,244,239,.82);
+    background: var(--scrim);
     backdrop-filter: blur(6px);
     z-index: 20;
   }
@@ -9570,6 +9610,7 @@
     projectName: '',
     designW: 390,
     designH: 867,
+    project: null,
     landscape: false,
     zoomMode: 'fit',
     lan: { ip: location.hostname || '127.0.0.1', port: location.port || '8123' }
@@ -9614,10 +9655,90 @@
       if (!p || !p.scenes) return false;
       state.projectId = p.id || null;
       state.projectName = p.name || '未命名工程';
+      state.project = p;
       if (p.designW) state.designW = p.designW | 0;
       if (p.designH) state.designH = p.designH | 0;
       return true;
     } catch (e) { return false; }
+  }
+
+  // ── 底色跟随工程 ──────────────────────────────────────
+  // 取起始场景里铺满整个设计区的那块矩形的 fill 当底色。
+  // 找不到就一路退化：任意全屏矩形 → 任意带 fill 的矩形 → 纸色。
+  function hexToRgb(hex) {
+    var s = String(hex || '').trim().replace('#', '');
+    if (s.length === 3) s = s[0] + s[0] + s[1] + s[1] + s[2] + s[2];
+    if (s.length !== 6 || !/^[0-9a-f]{6}$/i.test(s)) return null;
+    return {
+      r: parseInt(s.slice(0, 2), 16),
+      g: parseInt(s.slice(2, 4), 16),
+      b: parseInt(s.slice(4, 6), 16)
+    };
+  }
+
+  // 相对亮度（sRGB → 线性），只用来判断「深底还是浅底」
+  function luminance(c) {
+    var f = function (v) {
+      v /= 255;
+      return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4);
+    };
+    return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b);
+  }
+
+  function sceneBgColor(p) {
+    var scenes = (p && p.scenes) || [];
+    var scene = null;
+    for (var i = 0; i < scenes.length; i++) if (scenes[i].isStart) { scene = scenes[i]; break; }
+    if (!scene) scene = scenes[0];
+    if (!scene) return null;
+
+    var W = state.designW, H = state.designH;
+    var full = null, any = null;
+    var nodes = scene.nodes || [];
+    for (var j = 0; j < nodes.length; j++) {
+      var n = nodes[j];
+      var pr = n.props || {};
+      if (!pr.fill) continue;
+      if (!any) any = pr.fill;
+      // 铺满设计区：左上不晚于原点、尺寸不小于设计区
+      var x = n.x || 0, y = n.y || 0, w = n.w || 0, h = n.h || 0;
+      if (x <= 0 && y <= 0 && w >= W && h >= H && !full) full = pr.fill;
+    }
+    return full || any;
+  }
+
+  function applyBackdrop() {
+    var root = document.documentElement;
+    var topbar = document.querySelector('.topbar');
+    if (!root || !topbar) return;
+    var bg = sceneBgColor(state.project);
+    var rgb = bg ? hexToRgb(bg) : null;
+
+    if (!rgb) {
+      // 没工程 / 工程没铺底色：退回纸色，用 CSS 变量默认值
+      root.style.removeProperty('--vp-bg');
+      root.style.removeProperty('--vp-line');
+      root.style.removeProperty('--vp-ring');
+      root.style.removeProperty('--scrim');
+      root.classList.remove('is-dark');
+      topbar.classList.remove('is-dark');
+      return;
+    }
+
+    // 深底用浅网格、浅底用深网格，网格才看得见又不刺眼
+    var dark = luminance(rgb) < 0.42;
+    var line = dark ? 'rgba(255,255,255,.055)' : 'rgba(0,0,0,.028)';
+    var ring = dark ? 'rgba(255,255,255,.16)' : 'rgba(0,0,0,.10)';
+    var scrim = dark ? 'rgba(0,0,0,.55)' : 'rgba(246,244,239,.82)';
+    var bg = 'rgb(' + rgb.r + ',' + rgb.g + ',' + rgb.b + ')';
+
+    root.classList.toggle('is-dark', dark);
+    topbar.classList.toggle('is-dark', dark);
+    // 挂到 :root 上，顶栏 / 预览区 / 屏幕 / 二维码遮罩一起跟着变
+    root.style.setProperty('--vp-bg', bg);
+    root.style.setProperty('--vp-line', line);
+    root.style.setProperty('--vp-ring', ring);
+    root.style.setProperty('--scrim', scrim);
   }
 
   // ── 尺寸 / 缩放 ───────────────────────────────────────
@@ -9789,7 +9910,7 @@
     // IDE 保存工程会写 localStorage，这里跟着刷新
     window.addEventListener('storage', function (e) {
       if (e.key !== STORAGE_KEY) return;
-      if (loadProject()) { applyLayout(); loadGame(true); }
+      if (loadProject()) { applyBackdrop(); applyLayout(); loadGame(true); }
     });
   }
 
@@ -9807,6 +9928,7 @@
     bind();
 
     var ok = loadProject();
+    applyBackdrop();
     applyLayout();
     loadGame(true);
     if (!ok) setScreenMsg(
