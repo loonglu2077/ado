@@ -86,11 +86,22 @@ Object.assign(Panels, {
         case 'player': return '#8a8f9c';
         case 'avatar': return '#3d4a6b';
         case 'currency': return 'rgba(0,0,0,.6)';
+        case 'joystick': return 'rgba(210,225,255,.28)';
         default: return 'rgba(120,130,160,.5)';
       }
     };
     scene.nodes.forEach(n => {
       if (n.hidden) return;
+      if (n.type === 'joystick') {
+        const cx = (n.x + n.w / 2) * k, cy = (n.y + n.h / 2) * k;
+        const rr = Math.max(1, Math.min(n.w, n.h) * k / 2);
+        g.beginPath(); g.arc(cx, cy, rr, 0, Math.PI * 2);
+        g.fillStyle = 'rgba(210,225,255,.22)'; g.fill();
+        g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.55)'; g.stroke();
+        g.beginPath(); g.arc(cx, cy, rr * .42, 0, Math.PI * 2);
+        g.fillStyle = 'rgba(235,242,255,.7)'; g.fill();
+        return;
+      }
       g.fillStyle = colorOf(n);
       g.fillRect(n.x * k, n.y * k, Math.max(1, n.w * k), Math.max(1, n.h * k));
       // 图片类资源画出真实图

@@ -11,10 +11,10 @@ const WIDGET_DEFS = {
   label:      { label: '标签',   en: 'Label',       cat: 'base', w: 120, h: 26,  props: { text: '文本', color: '#ffffff', size: 14, bold: false, align: 'left', shadow: true } },
   marquee:    { label: '跑马灯', en: 'Marquee',     cat: 'base', w: 200, h: 26,  props: { text: '跑马灯公告文字', color: '#ffd76a', size: 14, bold: false, speed: 60, dir: 'left' } },
   richtext:   { label: '富文本', en: 'RichText',    cat: 'base', w: 220, h: 60,  props: { text: '富文本<color=#ffd76a>彩色</color><b>加粗</b><i>斜体</i><size=18>大字</size>', color: '#ffffff', size: 14, lineGap: 4 } },
-  image:      { label: '图片',   en: 'Image',       cat: 'base', w: 120, h: 120, props: { src: '', fit: 'contain' } },
+  image:      { label: '图片',   en: 'Image',       cat: 'base', w: 120, h: 120, props: { src: '', fit: 'contain', flipX: false } },
   nineslice:  { label: '九宫格', en: 'NineSlice',   cat: 'base', w: 160, h: 120, props: { src: '', border: 2 } },
-  sprite:     { label: '动画',   en: 'Sprite',      cat: 'base', w: 120, h: 120, props: { src: '', cols: 4, rows: 1, frames: 4, fps: 8, autoplay: true, scale: 1, flip: '', faction: 'neutral', script: '' } },
-  spritesheet:{ label: '雪碧图', en: 'SpriteSheet', cat: 'base', w: 120, h: 120, props: { src: '', cols: 4, rows: 1, frames: 4, frame: 0, autoplay: true, fps: 8, fit: 'contain', scale: 1, flip: '' } },
+  sprite:     { label: '动画',   en: 'Sprite',      cat: 'base', w: 120, h: 120, props: { src: '', cols: 4, rows: 1, frames: 4, fps: 8, autoplay: true, scale: 1, flipX: false, faction: 'neutral', script: '' } },
+  spritesheet:{ label: '雪碧图', en: 'SpriteSheet', cat: 'base', w: 120, h: 120, props: { src: '', cols: 4, rows: 1, frames: 4, frame: 0, autoplay: true, fps: 8, fit: 'contain', scale: 1, flipX: false } },
   particle:   { label: '粒子',   en: 'Particle',    cat: 'base', w: 200, h: 200, props: { src: '', mode: 'fountain', count: 30, size: 6, speed: 1, color: '#ffd76a' } },
   button:     { label: '按钮',   en: 'Button',      cat: 'base', w: 96,  h: 32, props: { text: '按钮', color: '#ffffff', bg: '#2e6bd6', size: 14, action: 'none', gotoScene: '', toastText: '', script: '' } },
 
@@ -41,7 +41,7 @@ const WIDGET_DEFS = {
   avatar:       { label: '头像栏',   en: 'AvatarBar',      cat: 'game', w: 200, h: 52, props: { level: 1, hp: 70, name: '玩家', src: '' } },
   currency:     { label: '货币胶囊', en: 'CurrencyBar',    cat: 'game', w: 72,  h: 20, props: { amount: 3000, kind: 'gold' } },
   skillbar:     { label: '技能栏',   en: 'SkillBar',       cat: 'game', w: 44,  h: 220, props: { slots: 5 } },
-  minimap:      { label: '小地图',   en: 'MiniMap',        cat: 'game', w: 150, h: 130, props: { title: '' } },
+  minimap:      { label: '小地图',   en: 'MiniMap',        cat: 'game', w: 150, h: 130, props: { title: '', bindRole: '' } },
   combatpopup:  { label: '位图飘字', en: 'CombatPopup',    cat: 'game', w: 90,  h: 30, props: { text: '-128' } },
   supplybar:    { label: '补给格子', en: 'SupplyBar',      cat: 'game', w: 28,  h: 28,  props: {} },
   rigidbody:  { label: '刚体',   en: 'Rigidbody',   cat: 'game', w: 80,  h: 80, props: { mass: 1, drag: 0, angularDrag: 0.05, useGravity: true, isKinematic: false, interpolate: 'none', collision: 'discrete', freezePX: false, freezePY: false, freezePZ: false, freezeRX: false, freezeRY: false, freezeRZ: false } },
@@ -49,6 +49,7 @@ const WIDGET_DEFS = {
   capsule:    { label: '胶囊碰撞体', en: 'CapsuleCollider', cat: 'game', w: 80, h: 160, props: { isTrigger: false, material: '', centerX: 0, centerY: 0, centerZ: 0, radius: 0.5, height: 2, direction: 'y' } },
   svgpath:    { label: '路径动画', en: 'SVGPath',    cat: 'game', w: 200, h: 200, props: { path: 'M 20 100 C 60 20 140 180 180 100', src: '', duration: 3, loop: true, showPath: true, size: 14, color: '#ffd76a' } },
   chatbox:    { label: '聊天框', en: 'ChatBox',     cat: 'game', w: 370, h: 180, props: { tabs: '综合,世界,队伍,公会', size: 14, opacity: 0.8 } },
+  joystick:   { label: '虚拟摇杆', en: 'Joystick',  cat: 'game', w: 140, h: 140, props: { color: '#dbe9ff', opacity: 0.85, deadZone: 0.12, bindRole: '', flipFollow: true } },
 };
 
 /** 组件分类 */

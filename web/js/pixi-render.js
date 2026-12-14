@@ -310,6 +310,7 @@ const PixiRender = (function () {
         if (url) {
           const maskG = new PIXI.Graphics().rect(0, 0, w, h).fill(0xffffff);
           const sp = new PIXI.Sprite(PIXI.Texture.EMPTY);
+          sp.anchor.set(.5);
           sp.mask = maskG;
           view.addChild(maskG, sp);
           loadTexture(url, tex => {
@@ -318,9 +319,9 @@ const PixiRender = (function () {
             const s = p.fit === 'cover'
               ? Math.max(w / tex.width, h / tex.height)
               : Math.min(w / tex.width, h / tex.height);
-            sp.scale.set(s);
-            sp.x = (w - tex.width * s) / 2;
-            sp.y = (h - tex.height * s) / 2;
+            sp.scale.set(s * (p.flipX ? -1 : 1), s);
+            sp.x = w / 2;
+            sp.y = h / 2;
           });
         } else {
           // 未选贴图时的编辑器占位（虚线框 + 「图片」提示）：成品里不画，
@@ -369,7 +370,9 @@ const PixiRender = (function () {
         // 缩放与翻转：围绕节点中心生效（锚点居中，翻转用负缩放）
         const scale = Math.max(.05, +p.scale || 1);
         const flip = String(p.flip || '');
-        const fx = flip.includes('x') ? -1 : 1, fy = flip.includes('y') ? -1 : 1;
+        const flipX = p.flipX !== undefined ? !!p.flipX : flip.includes('x');
+        const fx = flipX ? -1 : 1;
+        const fy = p.flipX !== undefined ? 1 : (flip.includes('y') ? -1 : 1);
         const url = p.src ? assetSrc(p.src) : '';
         if (url) {
           const sp = new PIXI.Sprite(PIXI.Texture.EMPTY);
@@ -444,7 +447,9 @@ const PixiRender = (function () {
         const fps = Math.max(1, Math.min(60, +p.fps || 8));
         const scale = Math.max(.05, +p.scale || 1);
         const flip = String(p.flip || '');
-        const fx = flip.includes('x') ? -1 : 1, fy = flip.includes('y') ? -1 : 1;
+        const flipX = p.flipX !== undefined ? !!p.flipX : flip.includes('x');
+        const fx = flipX ? -1 : 1;
+        const fy = p.flipX !== undefined ? 1 : (flip.includes('y') ? -1 : 1);
         const url = p.src ? assetSrc(p.src) : '';
         if (url) {
           loadTexture(url, tex => {
@@ -1041,6 +1046,78 @@ const PixiRender = (function () {
       }
 
       /* ---------- 游戏 ---------- */
+      case 'joystick': {
+        // 虚拟摇杆：无底板背景，外层半透明轮盘 + 中心可拖动摇杆帽（王者荣耀式）
+        const size = Math.max(20, Math.min(w, h));
+        const R = size / 2;
+        const cx = w / 2, cy = h / 2;
+        const color = p.color || '#dbe9ff';
+        const opacity = Math.max(0, Math.min(1, p.opacity != null ? +p.opacity : .85));
+        const deadZone = Math.max(0, Math.min(.9, p.deadZone != null ? +p.deadZone : .12));
+        const baseTex = canvasTex('joystick-base:' + Math.round(size), size, size, (ctx, tw, th) => {
+          const rr = Math.min(tw, th) / 2;
+          const gr = ctx.createRadialGradient(rr, rr, rr * .12, rr, rr, rr);
+          gr.addColorStop(0, 'rgba(255,255,255,0.04)');
+          gr.addColorStop(.55, 'rgba(255,255,255,0.07)');
+          gr.addColorStop(.8, 'rgba(255,255,255,0.16)');
+          gr.addColorStop(.92, 'rgba(255,255,255,0.42)');
+          gr.addColorStop(1, 'rgba(255,255,255,0)');
+          ctx.beginPath(); ctx.arc(rr, rr, rr - .5, 0, Math.PI * 2); ctx.fillStyle = gr; ctx.fill();
+          ctx.beginPath(); ctx.arc(rr, rr, rr * .62, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+          ctx.lineWidth = Math.max(1, rr * .02); ctx.stroke();
+          // 四向小箭头指示
+          for (let k = 0; k < 4; k++) {
+            const a = k * Math.PI / 2;
+            const tip = rr * .86, back = rr * .74, hw = rr * .055;
+            const px = rr + Math.cos(a) * tip, py = rr + Math.sin(a) * tip;
+            const bx = rr + Math.cos(a) * back, by = rr + Math.sin(a) * back;
+            const nx = -Math.sin(a), ny = Math.cos(a);
+            ctx.beginPath(); ctx.moveTo(px, py);
+            ctx.lineTo(bx + nx * hw, by + ny * hw);
+            ctx.lineTo(bx - nx * hw, by - ny * hw);
+            ctx.closePath(); ctx.fillStyle = 'rgba(255,255,255,0.75)'; ctx.fill();
+          }
+        });
+        const knobSize = size * .42;
+        const knobTex = canvasTex('joystick-knob:' + Math.round(size), knobSize, knobSize, (ctx, tw, th) => {
+          const rr = Math.min(tw, th) / 2;
+          const gr = ctx.createRadialGradient(rr * .72, rr * .65, rr * .08, rr, rr, rr);
+          gr.addColorStop(0, 'rgba(255,255,255,0.96)');
+          gr.addColorStop(.42, 'rgba(255,255,255,0.7)');
+          gr.addColorStop(.82, 'rgba(255,255,255,0.38)');
+          gr.addColorStop(1, 'rgba(255,255,255,0.55)');
+          ctx.beginPath(); ctx.arc(rr, rr, rr - 1, 0, Math.PI * 2); ctx.fillStyle = gr; ctx.fill();
+          ctx.beginPath(); ctx.arc(rr, rr, rr - 1, 0, Math.PI * 2);
+          ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+          ctx.lineWidth = Math.max(1.5, rr * .06); ctx.stroke();
+        });
+        const base = new PIXI.Sprite(baseTex);
+        base.anchor.set(.5); base.position.set(cx, cy); base.tint = color;
+        const knob = new PIXI.Sprite(knobTex);
+        knob.anchor.set(.5); knob.position.set(cx, cy); knob.tint = color;
+        const wrap = new PIXI.Container();
+        wrap.alpha = opacity;
+        wrap.addChild(base, knob);
+        view.addChild(wrap);
+        const max = Math.max(1, R - knobSize / 2);
+        const J = { knob, cx, cy, max, deadZone, value: { x: 0, y: 0 } };
+        J.apply = (lx, ly) => {
+          let dx = lx - cx, dy = ly - cy;
+          const dist = Math.hypot(dx, dy);
+          if (dist > max) { dx = dx / dist * max; dy = dy / dist * max; }
+          knob.position.set(cx + dx, cy + dy);
+          let nx = dx / max, ny = dy / max;
+          if (Math.hypot(nx, ny) < deadZone) { nx = 0; ny = 0; }
+          J.value.x = nx; J.value.y = ny;
+        };
+        J.reset = () => {
+          knob.position.set(cx, cy);
+          J.value.x = 0; J.value.y = 0;
+        };
+        view.__joystick = J;
+        break;
+      }
       case 'tilemap': {
         // 瓦片地图：无背景色，仅格子线；障碍格子红色半透标记（编辑器中点选/框选格子，右键切换障碍；绑定地图资源时以资源数据为准）
         // 运行模式不画：格子线与障碍标记都是编辑器辅助显示，碰撞/寻路逻辑仍走 gridpath.js 读 props.obstacles，不依赖渲染
@@ -1064,7 +1141,7 @@ const PixiRender = (function () {
       case 'player': {
         // 缩放与水平翻转：围绕角色中心生效（锚点居中，翻转用负缩放）
         const scale = Math.max(.05, +p.scale || 1);
-        const fx = p.flipX ? -1 : 1;
+        let fx = p.flipX ? -1 : 1;
         const url = p.src ? assetSrc(p.src) : '';
         if (url) {
           // 绑定雪碧图：按图片配置（列/行/总帧数/帧率）播放序列帧，同动画组件
@@ -1080,7 +1157,7 @@ const PixiRender = (function () {
             sp.width = w * scale; sp.height = h * scale;
             sp.scale.x = Math.abs(sp.scale.x) * fx;
           };
-          loadTexture(url, tex => {
+            loadTexture(url, tex => {
             if (view.destroyed) return;
             tex.source.scaleMode = 'nearest';          // image-rendering: pixelated
             const fw = tex.width / cols, fh = tex.height / rows;
@@ -1102,6 +1179,11 @@ const PixiRender = (function () {
               });
             }
           });
+          view.__setFlipX = f => {
+            if (view.destroyed) return;
+            fx = f ? -1 : 1;
+            sp.scale.x = Math.abs(sp.scale.x) * fx;
+          };
           break;
         }
         const bw = Math.max(2, Math.round(w * .55));
@@ -1127,6 +1209,10 @@ const PixiRender = (function () {
         sp.width = bw * scale; sp.height = bh * scale;
         sp.scale.x = Math.abs(sp.scale.x) * fx;
         view.addChild(sp);
+        view.__setFlipX = f => {
+          if (view.destroyed) return;
+          sp.scale.x = Math.abs(sp.scale.x) * (f ? -1 : 1);
+        };
         break;
       }
 
@@ -1289,11 +1375,44 @@ const PixiRender = (function () {
       }
 
       case 'minimap': {
-        const g = new PIXI.Graphics();
-        fillRoundRect(g, 0, 0, w, h, 4, 0xd8d2c2);
-        strokeRoundRect(g, 0, 0, w, h, 4, 2, 0x555555);
-        g.circle(w * .46 + 3, h * .46 + 3, 3).fill(0x2ecc71);
-        view.addChild(g);
+        // 地图底图比视口大 3 倍，绑定角色后可随角色移动滚动
+        const MAP_SCALE = 3;
+        const mapW = w * MAP_SCALE, mapH = h * MAP_SCALE;
+        const bg = new PIXI.Graphics();
+        bg.rect(0, 0, mapW, mapH).fill(0xd8d2c2);
+        // 网格纹理
+        const grid = Math.max(14, Math.round(mapW / 14));
+        for (let x = 0; x <= mapW; x += grid) bg.moveTo(x, 0).lineTo(x, mapH);
+        for (let y = 0; y <= mapH; y += grid) bg.moveTo(0, y).lineTo(mapW, y);
+        bg.stroke({ width: 1, color: 0x9c9482, alpha: 0.18 });
+        // 地形色块：森林 / 水域 / 道路
+        const patch = (cx, cy, rx, ry, color, alpha) => {
+          bg.ellipse(cx * mapW, cy * mapH, rx * mapW, ry * mapH).fill({ color, alpha });
+        };
+        patch(.18, .24, .13, .09, 0x9fbf8a, .55);
+        patch(.78, .16, .11, .08, 0x9fbf8a, .5);
+        patch(.58, .74, .15, .10, 0x9fbf8a, .48);
+        patch(.86, .62, .09, .07, 0x9fbf8a, .55);
+        patch(.36, .54, .09, .07, 0x9ab8cc, .65);
+        bg.moveTo(.04 * mapW, .12 * mapH)
+          .bezierCurveTo(.32 * mapW, .28 * mapH, .48 * mapW, .52 * mapH, .72 * mapW, .92 * mapH)
+          .stroke({ width: Math.max(6, mapW * .028), color: 0xeee7d5, alpha: .85 });
+        const baseX = w / 2 - mapW / 2, baseY = h / 2 - mapH / 2;
+        bg.x = baseX; bg.y = baseY;
+        // 视口遮罩（圆角矩形）
+        const mask = new PIXI.Graphics();
+        mask.roundRect(0, 0, w, h, 4).fill(0xffffff);
+        view.addChild(bg, mask);
+        bg.mask = mask;
+        // 固定边框
+        const border = new PIXI.Graphics();
+        strokeRoundRect(border, 0, 0, w, h, 4, 2, 0x555555);
+        view.addChild(border);
+        // 固定角色标记点
+        const dot = new PIXI.Graphics();
+        dot.circle(w * .46 + 3, h * .46 + 3, 3).fill(0x2ecc71);
+        dot.circle(w * .46 + 3, h * .46 + 3, 4.5).stroke({ width: 1, color: 0xffffff, alpha: .85 });
+        view.addChild(dot);
         if (p.title) {
           const bar = new PIXI.Graphics();
           bar.rect(2, h - 2 - 20, w - 4, 20).fill({ color: 0x000000, alpha: .65 });
@@ -1303,6 +1422,22 @@ const PixiRender = (function () {
           t.x = w / 2; t.y = h - 2 - 10;
           view.addChild(t);
         }
+        // 左上角坐标文字（绑定角色时由预览逻辑实时更新）
+        const coord = txt('X:0 Y:0', { size: 10, color: '#ffffff' });
+        coord.anchor.set(0, 0);
+        coord.x = 5; coord.y = 5;
+        view.addChild(coord);
+        // 角色移动量 -> 底图反向平移（视差系数 0.2），并限制不露出视口边缘
+        view.__minimap = {
+          setOffset(rdx, rdy) {
+            const k = 0.2;
+            bg.x = Math.max(w - mapW, Math.min(0, baseX - rdx * k));
+            bg.y = Math.max(h - mapH, Math.min(0, baseY - rdy * k));
+          },
+          setCoord(x, y) {
+            coord.text = `X:${Math.round(x)} Y:${Math.round(y)}`;
+          },
+        };
         break;
       }
 

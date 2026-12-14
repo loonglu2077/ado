@@ -100,7 +100,9 @@ Object.assign(Panels, {
         break;
       case 'image': {
         const opts = [['', '（无）']].concat(State.project.assets.map(a => [a.id, a.name]));
-        extra = row('图片资源', select('src', P.src, opts)) + row('填充方式', select('fit', P.fit, [['contain', 'contain 完整'], ['cover', 'cover 裁剪']]));
+        extra = row('图片资源', select('src', P.src, opts))
+          + row('填充方式', select('fit', P.fit, [['contain', 'contain 完整'], ['cover', 'cover 裁剪']]))
+          + row('水平翻转', check('flipX', !!P.flipX));
         break;
       }
       case 'nineslice': {
@@ -122,22 +124,26 @@ Object.assign(Panels, {
         const opts = [['', '（无）']].concat(State.project.assets.map(a => [a.id, a.name]));
         const scripts = State.project.scripts || [];
         const sOpts = [['', '（无）']].concat(scripts.map(s => [s.id, s.name]));
+        const fx = P.flipX !== undefined ? !!P.flipX : String(P.flip || '').includes('x');
         extra = row('自动播放', check('autoplay', P.autoplay))
+          + row('水平翻转', check('flipX', fx))
           + row('雪碧图', select('src', P.src, opts))
           + pair('列数', num('cols', P.cols), '行数', num('rows', P.rows))
           + pair('总帧数', num('frames', P.frames), '帧率', num('fps', P.fps))
-          + pair('缩放', num('scale', P.scale != null ? P.scale : 1), '翻转', select('flip', P.flip || '', [['', '无'], ['x', '水平'], ['y', '垂直'], ['xy', '水平+垂直']]))
+          + row('缩放', num('scale', P.scale != null ? P.scale : 1))
           + row('战斗标记', select('faction', P.faction || 'neutral', [['ally', '我方'], ['enemy', '敌方'], ['neutral', '中立']]))
           + row('行为脚本', select('script', P.script || '', sOpts) + '<button class="tb-btn" id="ppImportScript" style="flex:0 0 auto;padding:5px 10px" title="导入运行目录下的 js 脚本">导入</button>');
         break;
       }
       case 'spritesheet': {
         const opts = [['', '（无）']].concat(State.project.assets.map(a => [a.id, a.name]));
+        const fx = P.flipX !== undefined ? !!P.flipX : String(P.flip || '').includes('x');
         extra = row('自动播放', check('autoplay', P.autoplay))
+          + row('水平翻转', check('flipX', fx))
           + row('资源', select('src', P.src, opts))
           + pair('列数', num('cols', P.cols), '行数', num('rows', P.rows))
           + pair('总帧数', num('frames', P.frames != null ? P.frames : 4), '帧率', num('fps', P.fps != null ? P.fps : 8))
-          + pair('缩放', num('scale', P.scale != null ? P.scale : 1), '翻转', select('flip', P.flip || '', [['', '无'], ['x', '水平'], ['y', '垂直'], ['xy', '水平+垂直']]))
+          + row('缩放', num('scale', P.scale != null ? P.scale : 1))
           + row('填充方式', select('fit', P.fit || 'contain', [['contain', 'contain 完整'], ['cover', 'cover 裁剪']]));
         break;
       }
@@ -183,6 +189,18 @@ Object.assign(Panels, {
         }
         break;
       }
+      case 'joystick':
+        {
+        const roleOpts = [['', '（不绑定）']].concat(
+          (curScene().nodes || []).filter(c => c.type === 'player').map(c => [c.id, c.name || c.id])
+        );
+        extra = row('颜色', color('color', P.color || '#dbe9ff'))
+          + row('透明度', num('opacity', P.opacity != null ? P.opacity : 0.85))
+          + row('死区', num('deadZone', P.deadZone != null ? P.deadZone : 0.12))
+          + row('绑定角色', select('bindRole', P.bindRole || '', roleOpts))
+          + row('左右跟随', check('flipFollow', P.flipFollow !== false));
+        }
+        break;
       case 'progressbar': extra = row('进度%', num('value', P.value)) + row('颜色', color('color', P.color)); break;
       case 'tabs': {
         const items = String(P.items || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -272,10 +290,11 @@ Object.assign(Panels, {
         const scripts = State.project.scripts || [];
         const sOpts = [['', '（无）']].concat(scripts.map(s => [s.id, s.name]));
         extra = row('自动播放', check('autoplay', P.autoplay))
+          + row('水平翻转', check('flipX', P.flipX))
           + row('图片资源', select('src', P.src || '', opts))
           + pair('列数', num('cols', P.cols), '行数', num('rows', P.rows))
           + pair('总帧数', num('frames', P.frames), '帧率', num('fps', P.fps))
-          + pair('缩放', num('scale', P.scale != null ? P.scale : 1), '水平翻转', check('flipX', P.flipX))
+          + row('缩放', num('scale', P.scale != null ? P.scale : 1))
           + row('战斗标记', select('faction', P.faction || 'neutral', [['ally', '我方'], ['enemy', '敌方'], ['neutral', '中立']]))
           + row('行为脚本', select('script', P.script || '', sOpts) + '<button class="tb-btn" id="ppImportScript" style="flex:0 0 auto;padding:5px 10px" title="导入运行目录下的 js 脚本">导入</button>');
         break;
@@ -288,7 +307,13 @@ Object.assign(Panels, {
       case 'currency': extra = row('数量', num('amount', P.amount)) + row('类型', select('kind', P.kind, [['gold', '金币'], ['blue', '钻石']])); break;
       case 'skillbar': extra = row('格子数', num('slots', P.slots)); break;
       case 'healthbar': extra = row('血量%', num('value', P.value)); break;
-      case 'minimap': extra = row('地名', txt('title', P.title)); break;
+      case 'minimap': {
+        const roleOpts = [['', '（不绑定）']].concat(
+          (curScene().nodes || []).filter(c => c.type === 'player').map(c => [c.id, c.name || c.id])
+        );
+        extra = row('地名', txt('title', P.title)) + row('绑定角色', select('bindRole', P.bindRole || '', roleOpts));
+        break;
+      }
       case 'combatpopup': extra = row('文字', txt('text', P.text)); break;
       case 'svgpath': {
         const opts = [['', '（内置光点）']].concat(State.project.assets.map(a => [a.id, a.name]));

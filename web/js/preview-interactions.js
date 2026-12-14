@@ -380,6 +380,71 @@ Object.assign(Preview, {
         });
       }
 
+      if (node.type === 'joystick' && v.__joystick) {
+        const J = v.__joystick;
+        const stg = this.app.stage;
+        v.eventMode = 'static';
+        v.cursor = 'pointer';
+        v.hitArea = new PIXI.Circle(node.w / 2, node.h / 2, Math.max(1, Math.min(node.w, node.h) / 2));
+        v.on('pointerdown', e => {
+          const move = ev => {
+            if (v.destroyed || !v.__joystick) return;
+            const p = v.toLocal(ev.global);
+            J.apply(p.x, p.y);
+          };
+          const up = () => {
+            stg.off('pointermove', move);
+            stg.off('pointerup', up);
+            stg.off('pointerupoutside', up);
+            if (!v.destroyed && v.__joystick) J.reset();
+          };
+          const p = v.toLocal(e.global);
+          J.apply(p.x, p.y);
+          stg.on('pointermove', move);
+          stg.on('pointerup', up);
+          stg.on('pointerupoutside', up);
+        });
+        // 绑定角色：按住摇杆时角色随摇杆方向持续移动（180px/s）
+        const roleNode = node.props.bindRole
+          ? scene.nodes.find(n => n.id === node.props.bindRole && n.type === 'player')
+          : null;
+        const rv = roleNode ? PixiRender.getView(this.root, roleNode.id) : null;
+        if (rv) {
+          let last = performance.now();
+          const mv = setInterval(() => {
+            if (v.destroyed || rv.destroyed) { clearInterval(mv); return; }
+            const now = performance.now();
+            const dt = Math.min(0.05, (now - last) / 1000);
+            last = now;
+            if (rv.__setFlipX && node.props.flipFollow !== false && Math.abs(J.value.x) > 0.05) {
+              rv.__setFlipX(J.value.x < 0);
+            }
+            if (!J.value.x && !J.value.y) return;
+            rv.x += J.value.x * 180 * dt;
+            rv.y += J.value.y * 180 * dt;
+          }, 16);
+          this.timers.push(mv);
+        }
+      }
+
+      if (node.type === 'minimap' && v.__minimap && node.props.bindRole) {
+        const roleNode = scene.nodes.find(n => n.id === node.props.bindRole && n.type === 'player');
+        const rv = roleNode ? PixiRender.getView(this.root, roleNode.id) : null;
+        if (rv) {
+          const p0 = rv.getGlobalPosition();
+          let m0x = p0.x, m0y = p0.y;
+          v.__minimap.setCoord(roleNode.x, roleNode.y);
+          const sync = setInterval(() => {
+            if (v.destroyed || rv.destroyed) { clearInterval(sync); return; }
+            const gp = rv.getGlobalPosition();
+            const rdx = gp.x - m0x, rdy = gp.y - m0y;
+            v.__minimap.setOffset(rdx, rdy);
+            v.__minimap.setCoord(roleNode.x + rdx, roleNode.y + rdy);
+          }, 16);
+          this.timers.push(sync);
+        }
+      }
+
       if (node.type === 'bag' && v.__bag) {
         const b = v.__bag;
         this.bindScroll(v, {
