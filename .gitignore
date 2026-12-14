@@ -23,3 +23,9 @@ dist/
 .test-profile/
 .dist_projects_backup/
 _verify_*.png
+
+# 用户工程：运行时由 IDE 生成（projects/<id>/ 含 project.json、index.html、
+# 资源与脚本）。这是用户数据，不进版本库——否则每换一个浏览器 profile、
+# 每清一次缓存，git status 里就会多出一堆从没创建过的空工程目录。
+# 需要备份工程时用「工程管理→导出 JSON」，或单独 copy 整个 projects/。
+projects/
