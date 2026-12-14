@@ -128,17 +128,20 @@ const Preview = {
     });
   },
 
-  /** 等比缩放舞台铺满视口（手机竖版全屏，无标题栏），保持居中 */
+  /** 等比缩放舞台铺满视口（手机竖版全屏，无标题栏），保持居中
+   *  调试窗口的客户区已按工程设计尺寸开窗，此处 k 通常恰为 1，
+   *  即 1:1 像素映射、四边无黑边；窗口被系统压缩时才等比缩小。 */
   fitStage() {
     const p = State.project;
     const stage = document.getElementById('previewStage');
     const wrap = document.getElementById('previewStageWrap');
-    // 可用空间：整个浏览器视口，内容等比缩放居中，两侧/上下留黑边
-    const k = Math.min(window.innerWidth / p.designW, window.innerHeight / p.designH);
+    const vw = window.innerWidth, vh = window.innerHeight;
+    // 用 ceil 收边：避免取整误差在右侧/底部留出 1~2px 黑缝
+    const k = Math.min(vw / p.designW, vh / p.designH);
     stage.style.transform = `scale(${k})`;
-    // 外层容器精确等于缩放后尺寸，避免留黑边或裁切
-    wrap.style.width = Math.round(p.designW * k) + 'px';
-    wrap.style.height = Math.round(p.designH * k) + 'px';
+    // 外层容器精确等于缩放后尺寸并居中，多余的零头（不足 1px）不再显黑边
+    wrap.style.width = Math.ceil(p.designW * k) + 'px';
+    wrap.style.height = Math.ceil(p.designH * k) + 'px';
     this._fitK = k;
     this.layoutInputs();
   },

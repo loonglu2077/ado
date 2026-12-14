@@ -137,7 +137,10 @@ const Toolbar = {
   async openDebugWindow(sceneId) {
     if (!sceneId) { toast('当前没有可调试的场景'); return; }
     if (/QtWebEngine/i.test(navigator.userAgent)) {
-      location.href = location.origin + '/app-debug/open/' + sceneId;
+      // 带上工程设计尺寸，壳层据此按设计比例开窗，预览才能铺满无黑边
+      const p = State.project;
+      const q = '?dw=' + (p.designW | 0) + '&dh=' + (p.designH | 0);
+      location.href = location.origin + '/app-debug/open/' + sceneId + q;
       return;
     }
     // 浏览器路径：必须在用户手势栈内同步开窗，await 之后会被当脚本弹窗拦截

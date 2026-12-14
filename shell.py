@@ -46,7 +46,7 @@ from datetime import datetime
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import URLError
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 from urllib.request import Request, urlopen
 
 # ---------------------------------------------------------------- 路径与常量
@@ -682,7 +682,7 @@ def run_window(url: str, width: int, height: int, devtools: bool = False,
     用户数据目录独立，localStorage / IndexedDB 照常持久化。
     """
     try:
-        from PySide6.QtCore import Qt, QUrl
+        from PySide6.QtCore import Qt, QTimer, QUrl
         from PySide6.QtGui import QIcon, QKeySequence, QShortcut
         from PySide6.QtWidgets import QApplication, QMenu
         from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
@@ -711,6 +711,47 @@ def run_window(url: str, width: int, height: int, devtools: bool = False,
 
     popups: list[QWebEngineView] = []      # 持有引用，防止弹出窗口被 Python GC 回收
 
+    # 兜底设计尺寸：前端未在 URL 带 dw/dh 时按工程默认的 390×867 竖版
+    DESIGN_W, DESIGN_H = 390, 867
+
+    def _debug_design_size(query: str) -> tuple[int, int]:
+        """从 /app-debug/open/<id>?dw=390&dh=867 读取工程的实际设计尺寸。"""
+        try:
+            qs = parse_qs(query or "")
+            dw = int(float(qs.get("dw", [""])[0]))
+            dh = int(float(qs.get("dh", [""])[0]))
+            if dw > 0 and dh > 0:
+                return dw, dh
+        except (TypeError, ValueError):
+            pass
+        return DESIGN_W, DESIGN_H
+
+    def _debug_client_size(dw: int, dh: int) -> tuple[int, int]:
+        """客户区尺寸 = 工程设计尺寸（1:1 像素映射，缩放系数 1，四边无黑边）。
+
+        只有屏幕可用区域装不下时才整体等比缩小，绝不改变宽高比，
+        否则预览会出现上下或左右的黑边（等比缩放必然留白）。
+        """
+        screen = QApplication.primaryScreen()
+        avail = screen.availableGeometry() if screen else None
+        if avail is None or avail.width() <= 0 or avail.height() <= 0:
+            return dw, dh
+        # 预留标题栏/任务栏余量，避免窗口超出屏幕被系统压缩尺寸
+        k = min(1.0, avail.width() * 0.96 / dw, avail.height() * 0.92 / dh)
+        return max(1, round(dw * k)), max(1, round(dh * k))
+
+    def _fit_debug_client_area(v: QWebEngineView, dw: int, dh: int) -> None:
+        """把窗口客户区（不含标题栏/边框）精确设成目标尺寸。
+
+        网页按客户区等比缩放，只有客户区本身等于设计尺寸时才 1:1 铺满、
+        四边无黑边。窗口外框含标题栏和边框，直接用客户区尺寸开窗会矮一截，
+        故这里补上 frameGeometry 与 geometry 的差值。
+        """
+        want_w, want_h = _debug_client_size(dw, dh)
+        extra_w = v.frameGeometry().width() - v.geometry().width()
+        extra_h = v.frameGeometry().height() - v.geometry().height()
+        v.resize(want_w + max(0, extra_w), want_h + max(0, extra_h))
+
     class IdeWebPage(QWebEnginePage):
         """主页面导航拦截：同源 /app-debug/ 路径弹出独立调试窗口。
 
@@ -723,24 +764,39 @@ def run_window(url: str, width: int, height: int, devtools: bool = False,
             path = url_.path()
             if is_main_frame and path.startswith("/app-debug"):
                 scene_id = path.rstrip("/").split("/")[-1] if path.count("/") >= 3 else ""
-                self._open_debug_popup(scene_id)
+                self._open_debug_popup(scene_id, _debug_design_size(url_.query()))
                 return False                     # 拦截，编辑器页面保持原状
             return super().acceptNavigationRequest(url_, ntype, is_main_frame)
 
-        def _open_debug_popup(self, scene_id):
+        def _open_debug_popup(self, scene_id, design_size):
+            dw, dh = design_size
             v = QWebEngineView()
             v.setPage(IdeWebPage(qprofile, v))     # 弹窗里再开窗同样支持
             v.setWindowTitle("123IDE 调试")
             if icon.is_file():
                 v.setWindowIcon(QIcon(str(icon)))
-            # 手机竖版尺寸：预览运行时会按设计尺寸等比缩放居中
-            v.resize(500, 920)
+            # 窗口按工程设计尺寸开：客户区 1:1 等于设计尺寸时预览铺满、四边无黑边
+            win_w, win_h = _debug_client_size(dw, dh)
+            v.resize(win_w, win_h)
             for seq in ("F5", "Ctrl+R"):
                 sc = QShortcut(QKeySequence(seq), v)
                 sc.activated.connect(v.reload)
             popups.append(v)
             v.load(QUrl(f"{url}?__debugview={scene_id}" if scene_id else url))
             v.show()
+            # 显示后才有真实边框/标题栏尺寸：先立刻校正一次，页面加载完再补一次，
+            # 避免个别 DPI 缩放下首次读到的 frameGeometry 还没算上标题栏
+            def _apply_fit(_=None):
+                _fit_debug_client_area(v, dw, dh)
+                # 居中到屏幕，避免默认出现在左上角
+                screen = QApplication.primaryScreen()
+                if screen:
+                    avail = screen.availableGeometry()
+                    g = v.frameGeometry()
+                    v.move(avail.x() + (avail.width() - g.width()) // 2,
+                           avail.y() + (avail.height() - g.height()) // 2)
+            QTimer.singleShot(0, _apply_fit)
+            QTimer.singleShot(120, _apply_fit)
 
     view = QWebEngineView()
     view.setPage(IdeWebPage(qprofile, view))
