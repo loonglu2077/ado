@@ -8,7 +8,10 @@ Object.assign(Preview, {
   /** 场景含瓦片地图 +「主角」容器 +「终点」矩形时：A* 避开障碍寻路，
    *  白色虚线标记路径，主角容器沿格心匀速移动到终点格子；
    *  容器内有胶囊碰撞体时以胶囊为碰撞参考：落脚格需保证整个胶囊范围不压障碍 */
-  startPathfind(scene) {
+  startPathfind(scene, layer) {
+    if (!layer) layer = this.sceneLayers.get(this.curSceneId);
+    if (!layer) return;
+    const root = layer.container;
     const tm = scene.nodes.find(n => n.type === 'tilemap' && !n.hidden);
     const hero = scene.nodes.find(n => n.type === 'container' && n.name.includes('主角') && !n.hidden);
     const goal = scene.nodes.find(n => n.type === 'rect' && n.name.includes('终点') && !n.hidden);
@@ -43,8 +46,8 @@ Object.assign(Preview, {
     if (!path) { toast('寻路失败：终点被障碍阻断'); return; }
     // 白色虚线画进瓦片地图视图（坐标相对地图，层级在主角下方）
     // 调试可视化：成品运行包（__GAME_RUNTIME__）里不画，但寻路与移动照常
-    const tv = PixiRender.getView(this.root, tm.id);
-    const hv = PixiRender.getView(this.root, hero.id);
+    const tv = PixiRender.getView(root, tm.id);
+    const hv = PixiRender.getView(root, hero.id);
     if (!tv || !hv || path.length < 2) return;
     // 路径点：碰撞参考当前中心 -> 逐个格子中心（舞台坐标）
     const pts = path.map(p => ({ x: tm.x + p.c * cell + cell / 2, y: tm.y + p.r * cell + cell / 2 }));
@@ -88,14 +91,17 @@ Object.assign(Preview, {
       hv.x = hero.x + (px - cx0);
       hv.y = hero.y + (py - cy0);
     }, 16);
-    this.timers.push(t);
+    layer.timers.push(t);
   },
 
   /** 简单挂机演示：飘字、刚体物理 */
-  startIdleDemo(scene) {
+  startIdleDemo(scene, layer) {
+    if (!layer) layer = this.sceneLayers.get(this.curSceneId);
+    if (!layer) return;
+    const root = layer.container;
     // 飘字循环（ticker 补间替代 CSS transition）
     scene.nodes.filter(n => n.type === 'combatpopup' && !n.hidden).forEach(n => {
-      const v = PixiRender.getView(this.root, n.id);
+      const v = PixiRender.getView(root, n.id);
       if (!v || !v.__setText) return;
       const baseY = v.y;   // 嵌套后视图坐标为相对父容器的基准值
       const cycle = () => {
@@ -111,10 +117,10 @@ Object.assign(Preview, {
           v.y = baseY - 50 * (1 - Math.pow(1 - t, 3));   // ease-out
           v.alpha = 1 - t;
         }, 16);
-        this.timers.push(anim);
+        layer.timers.push(anim);
       };
       cycle();
-      this.timers.push(setInterval(cycle, 1500));
+      layer.timers.push(setInterval(cycle, 1500));
     });
 
     // 刚体物理模拟（Unity 规则：重力/阻力/运动学/冻结约束 + 与碰撞体交互）
@@ -148,7 +154,7 @@ Object.assign(Preview, {
       });
     });
     scene.nodes.filter(n => n.type === 'rigidbody' && !n.hidden).forEach(n => {
-      const v = PixiRender.getView(this.root, n.id);
+      const v = PixiRender.getView(root, n.id);
       if (!v) return;
       const p = n.props;
       if (p.isKinematic) return;                 // 运动学刚体不受物理驱动
@@ -161,7 +167,7 @@ Object.assign(Preview, {
       let x = n.x, y = n.y, vx = 0, vy = 0, sleep = false;
       const offX = v.x - n.x, offY = v.y - n.y;   // 嵌套后视图相对坐标与数据绝对坐标的偏移
       const entered = new Set();                 // 已进入的触发器（OnTriggerEnter 只派发一次）
-      this.timers.push(setInterval(() => {
+      layer.timers.push(setInterval(() => {
         if (sleep || v.destroyed) return;
         if (p.useGravity && !p.freezePY) vy += G * dt;
         // 线性阻力（同 Unity：v *= 1/(1+drag*dt)）

@@ -51,7 +51,7 @@ Object.assign(Preview, {
   layoutInputs() {
     const k = this._fitK || 1;
     const ky = this._fitKY || k;      // stretch 模式下横纵比例不同
-    this.domInputs.forEach(inp => {
+    this.allDomInputs().forEach(inp => {
       const r = inp.__rect || inp.__node;   // 支持自定义区域（如聊天框底部输入栏）
       inp.style.left = (r.x * k) + 'px';
       inp.style.top = (r.y * ky) + 'px';
@@ -64,12 +64,14 @@ Object.assign(Preview, {
 
   /** DOM 输入框跟随 PIXI 视图可见性：自身或任一父容器隐藏时同步隐藏，避免穿透过上层界面 */
   syncDomInputs() {
-    if (!this.domInputs || !this.domInputs.length || !this.root) return;
-    this.domInputs.forEach(inp => {
+    const inputs = this.allDomInputs();
+    if (!inputs.length || !this.root) return;
+    inputs.forEach(inp => {
+      const layer = inp.__layer;
       const node = inp.__node;
-      let vis = true;
-      if (node) {
-        let cur = PixiRender.getView(this.root, node.id);
+      let vis = layer ? !!(layer.built && layer.visible) : true;
+      if (vis && node) {
+        let cur = PixiRender.getView(layer.container, node.id);
         if (!cur) vis = false;
         let guard = 0;
         while (cur && cur !== this.app.stage && guard++ < 120) {
@@ -86,7 +88,7 @@ Object.assign(Preview, {
 
   /** 惯性滚动控制器（bag 纵向 / hlist 横向共用）
    *  o: { min, getPos(e), apply(offset), onTap(e), wheelDelta(e) } */
-  bindScroll(v, o) {
+  bindScroll(v, o, layer) {
     const stg = this.app.stage;
     let offset = 0, dragging = false, start = 0, startOffset = 0;
     let last = 0, lastT = 0, vel = 0, timer = 0, wheelTo = 0;
@@ -102,7 +104,7 @@ Object.assign(Preview, {
         if (Math.abs(target - offset) < 0.5) { offset = target; stop(); }
         apply();
       }, 16);
-      this.timers.push(timer);
+      layer.timers.push(timer);
     };
     // 惯性滑动，触边按速度过冲一小段再回弹
     const step = () => {
@@ -120,7 +122,7 @@ Object.assign(Preview, {
       }
       apply();
     };
-    const kick = () => { if (!timer) { timer = setInterval(step, 16); this.timers.push(timer); } };
+    const kick = () => { if (!timer) { timer = setInterval(step, 16); layer.timers.push(timer); } };
 
     v.eventMode = 'static';
     v.cursor = 'grab';
@@ -148,9 +150,9 @@ Object.assign(Preview, {
         apply();
       };
       const up = ev => {
-        stg.off('pointermove', move);
-        stg.off('pointerup', up);
-        stg.off('pointerupoutside', up);
+        this.removeStageListener(layer, 'pointermove', move);
+        this.removeStageListener(layer, 'pointerup', up);
+        this.removeStageListener(layer, 'pointerupoutside', up);
         v.cursor = 'grab';
         if (dragging) {
           dragging = false;
@@ -159,9 +161,9 @@ Object.assign(Preview, {
         }
         if (movedDist <= 4 && o.onTap) o.onTap(ev);   // 拖动时不触发选中
       };
-      stg.on('pointermove', move);
-      stg.on('pointerup', up);
-      stg.on('pointerupoutside', up);
+      this.addStageListener(layer, 'pointermove', move);
+      this.addStageListener(layer, 'pointerup', up);
+      this.addStageListener(layer, 'pointerupoutside', up);
     });
 
     // 鼠标滚轮（越界同样回弹）
@@ -183,10 +185,13 @@ Object.assign(Preview, {
   },
 
   /** 绑定按钮 / 导航 / 页签 / 滑块 / 背包滚动等交互（PIXI pointer 事件） */
-  bindInteractions(scene) {
+  bindInteractions(scene, layer) {
+    if (!layer) layer = this.sceneLayers.get(this.curSceneId);
+    if (!layer) return;
+    const root = layer.container;
     scene.nodes.forEach(node => {
       if (node.hidden) return;
-      const v = PixiRender.getView(this.root, node.id);
+      const v = PixiRender.getView(root, node.id);
       if (!v) return;
 
       if (node.type === 'button') {
@@ -208,7 +213,7 @@ Object.assign(Preview, {
           if (act === 'goto') {
             const gn = node.props.gotoScene;
             const target = gn ? sceneByName(gn) : null;
-            if (target) { this.curSceneId = target.id; this.renderScene(); }
+            if (target) { this.activateScene(target.id); }
             else toast(gn ? ('目标场景不存在：' + gn) : '未绑定目标界面');
           } else if (act === 'toast') {
             toast(node.props.toastText || node.props.text || '按钮点击', 2600);
@@ -216,7 +221,7 @@ Object.assign(Preview, {
             if (!node.props.script) { toast('未绑定脚本'); return; }
             const sc = (State.project.scripts || []).find(x => x.id === node.props.script);
             if (!sc) { toast('脚本不存在'); return; }
-            this.runNodeScript(node, sc, scene);
+            this.runNodeScript(node, sc, scene, layer);
           } else {
             toast('点击了「' + (node.props.text || node.name) + '」');
           }
@@ -238,7 +243,7 @@ Object.assign(Preview, {
           const target = bound
             ? sceneByName(bound)
             : (sceneByName(name) || sceneByName(name === '商城' ? '商店' : name === '首页' ? '主界面' : name));
-          if (target) { this.curSceneId = target.id; this.renderScene(); }
+          if (target) { this.activateScene(target.id); }
           else {
             nb.setActive(i);
             toast(bound ? ('目标界面不存在：' + bound) : ('导航：' + name));
@@ -255,14 +260,13 @@ Object.assign(Preview, {
           // 绑定的是场景（界面）名：切回主界面（renderScene 会重建当前场景视图）
           const sc = sceneByName(targetId);
           if (sc) {
+            this.hideScene(sc.id);
             const main = sceneByName('主界面') || State.project.scenes.find(s => s.isStart) || State.project.scenes[0];
-            if (main) {
-              this.curSceneId = main.id;
-              this.renderScene();
-            }
+            const nextId = (this.curSceneId && this.curSceneId !== sc.id) ? this.curSceneId : (main && main.id);
+            if (nextId) this.activateScene(nextId);
             return;
           }
-          const tv = PixiRender.getView(this.root, targetId);
+          const tv = PixiRender.getView(root, targetId);
           if (!tv) { toast('绑定的界面不存在'); return; }
           tv.visible = false;
         });
@@ -280,7 +284,7 @@ Object.assign(Preview, {
           Object.keys(links).forEach(label => {
             const cid = links[label];
             if (!cid) return;
-            const pv = PixiRender.getView(this.root, cid);
+            const pv = PixiRender.getView(root, cid);
             if (pv) pv.visible = (cid === targetId);
           });
         };
@@ -334,7 +338,7 @@ Object.assign(Preview, {
           node.props.unlocked = owned.concat(tal.id);
           node.props.points = cur - cost;
           toast('已解锁：' + tal.name + (tal.desc ? ' · ' + tal.desc : ''), 2200);
-          this.renderScene();
+          this.rebuildLayer(layer);
         });
       }
 
@@ -348,6 +352,7 @@ Object.assign(Preview, {
           inp.type = 'text';
           inp.placeholder = '按 Enter 输入消息';
           inp.__node = node;
+          inp.__layer = layer;
           const sendW = cb.sendRect ? (cb.inputRect.x + cb.inputRect.w - cb.sendRect.x) : 0;
           inp.__rect = {
             x: node.x + cb.inputRect.x,
@@ -363,7 +368,7 @@ Object.assign(Preview, {
             fontFamily: 'system-ui, "Segoe UI", "Microsoft YaHei", sans-serif',
           });
           document.getElementById('previewStageWrap').appendChild(inp);
-          this.domInputs.push(inp);
+          layer.domInputs.push(inp);
         }
         // 消息区上下滑动（惯性+回弹）；页签切换与纸飞机发送并入 onTap（拖动时不触发）
         const ctl = this.bindScroll(v, {
@@ -381,7 +386,7 @@ Object.assign(Preview, {
             const sr = cb.sendRect;   // 纸飞机发送
             if (sr && lp.x >= sr.x && lp.x <= sr.x + sr.w && lp.y >= sr.y && lp.y <= sr.y + sr.h) send();
           },
-        });
+        }, layer);
         // 消息重画（切频道/新消息）后自动滚底并同步控制器；绑定时先对齐一次
         cb.onDraw = () => ctl.set(cb.scrollMin);
         ctl.set(cb.scrollMin);
@@ -410,6 +415,7 @@ Object.assign(Preview, {
         inp.type = 'text';
         inp.placeholder = node.props.placeholder || '';
         inp.__node = node;
+        inp.__layer = layer;
         Object.assign(inp.style, {
           position: 'absolute', zIndex: 3, boxSizing: 'border-box',
           background: 'transparent', border: 'none', outline: 'none',
@@ -417,12 +423,11 @@ Object.assign(Preview, {
           fontFamily: 'system-ui, "Segoe UI", "Microsoft YaHei", sans-serif',
         });
         document.getElementById('previewStageWrap').appendChild(inp);
-        this.domInputs.push(inp);
+        layer.domInputs.push(inp);
       }
 
       if (node.type === 'slider' && v.__slider) {
         const sl = v.__slider;
-        const stg = this.app.stage;
         v.eventMode = 'static';
         v.cursor = 'pointer';
         const setByGlobal = g => {
@@ -433,19 +438,18 @@ Object.assign(Preview, {
           setByGlobal(e.global);
           const move = ev => setByGlobal(ev.global);
           const up = () => {
-            stg.off('pointermove', move);
-            stg.off('pointerup', up);
-            stg.off('pointerupoutside', up);
+            this.removeStageListener(layer, 'pointermove', move);
+            this.removeStageListener(layer, 'pointerup', up);
+            this.removeStageListener(layer, 'pointerupoutside', up);
           };
-          stg.on('pointermove', move);
-          stg.on('pointerup', up);
-          stg.on('pointerupoutside', up);
+          this.addStageListener(layer, 'pointermove', move);
+          this.addStageListener(layer, 'pointerup', up);
+          this.addStageListener(layer, 'pointerupoutside', up);
         });
       }
 
       if (node.type === 'joystick' && v.__joystick) {
         const J = v.__joystick;
-        const stg = this.app.stage;
         v.eventMode = 'static';
         v.cursor = 'pointer';
         v.hitArea = new PIXI.Circle(node.w / 2, node.h / 2, Math.max(1, Math.min(node.w, node.h) / 2));
@@ -456,22 +460,22 @@ Object.assign(Preview, {
             J.apply(p.x, p.y);
           };
           const up = () => {
-            stg.off('pointermove', move);
-            stg.off('pointerup', up);
-            stg.off('pointerupoutside', up);
+            this.removeStageListener(layer, 'pointermove', move);
+            this.removeStageListener(layer, 'pointerup', up);
+            this.removeStageListener(layer, 'pointerupoutside', up);
             if (!v.destroyed && v.__joystick) J.reset();
           };
           const p = v.toLocal(e.global);
           J.apply(p.x, p.y);
-          stg.on('pointermove', move);
-          stg.on('pointerup', up);
-          stg.on('pointerupoutside', up);
+          this.addStageListener(layer, 'pointermove', move);
+          this.addStageListener(layer, 'pointerup', up);
+          this.addStageListener(layer, 'pointerupoutside', up);
         });
         // 绑定角色：按住摇杆时角色随摇杆方向持续移动（180px/s）
         const roleNode = node.props.bindRole
           ? scene.nodes.find(n => n.id === node.props.bindRole && n.type === 'player')
           : null;
-        const rv = roleNode ? PixiRender.getView(this.root, roleNode.id) : null;
+        const rv = roleNode ? PixiRender.getView(root, roleNode.id) : null;
         if (rv) {
           let last = performance.now();
           const mv = setInterval(() => {
@@ -486,13 +490,13 @@ Object.assign(Preview, {
             rv.x += J.value.x * 180 * dt;
             rv.y += J.value.y * 180 * dt;
           }, 16);
-          this.timers.push(mv);
+          layer.timers.push(mv);
         }
       }
 
       if (node.type === 'minimap' && v.__minimap && node.props.bindRole) {
         const roleNode = scene.nodes.find(n => n.id === node.props.bindRole && n.type === 'player');
-        const rv = roleNode ? PixiRender.getView(this.root, roleNode.id) : null;
+        const rv = roleNode ? PixiRender.getView(root, roleNode.id) : null;
         if (rv) {
           const p0 = rv.getGlobalPosition();
           let m0x = p0.x, m0y = p0.y;
@@ -504,7 +508,7 @@ Object.assign(Preview, {
             v.__minimap.setOffset(rdx, rdy);
             v.__minimap.setCoord(roleNode.x + rdx, roleNode.y + rdy);
           }, 16);
-          this.timers.push(sync);
+          layer.timers.push(sync);
         }
       }
 
@@ -524,7 +528,7 @@ Object.assign(Preview, {
             const c = b.cells[i];
             if (c.hasItem) toast(c.name + ' ×' + c.cnt);
           },
-        });
+        }, layer);
       }
 
       // 横向列表：运行模式下仅左右滑动，边界回弹
@@ -543,7 +547,7 @@ Object.assign(Preview, {
             hl.setSelected(i);
             toast(hl.cells[i].name);
           },
-        });
+        }, layer);
       }
     });
   },
@@ -554,8 +558,10 @@ Object.assign(Preview, {
    * 并提前终止同级遍历，把真正位于下层的按钮 / 页签 / 复选框的点击吞掉。
    * 因而在所有交互绑定、脚本、寻路视图都建好后，把没有交互后代且自身不可交互的
    * 纯展示视图统一设为 eventMode='none'，让命中测试继续遍历到可交互兄弟节点。 */
-  pruneDecorativeHitTargets() {
-    if (!this.root || !this.root.children) return;
+  pruneDecorativeHitTargets(layer) {
+    if (!layer) layer = this.sceneLayers.get(this.curSceneId);
+    const container = layer ? layer.container : null;
+    if (!container || !container.children) return;
     const visit = (v, underInteractive) => {
       const selfInteractive = v.eventMode === 'static' || v.eventMode === 'dynamic';
       let anyInteractive = selfInteractive;
@@ -567,8 +573,8 @@ Object.assign(Preview, {
       if (!anyInteractive && !underInteractive) v.eventMode = 'none';
       return anyInteractive;
     };
-    // preview root 自身保持 passive；只处理场景内的子视图
-    for (const child of this.root.children) visit(child, false);
+    // 场景层自身保持 passive；只处理该场景内的子视图
+    for (const child of container.children) visit(child, false);
   },
 
 });
