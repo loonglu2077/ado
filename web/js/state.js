@@ -100,6 +100,13 @@ function migrateProject(p) {
     (s.nodes || []).forEach(n => {
       if ((n.type === 'container' || n.type === 'group') && n.props && n.props.faction === undefined) n.props.faction = 'neutral';
     });
+    // 头像栏经验条字段 hp 更名为 exp
+    (s.nodes || []).forEach(n => {
+      if (n.type !== 'avatar' || !n.props) return;
+      if (n.props.exp === undefined && n.props.hp !== undefined) n.props.exp = n.props.hp;
+      if (n.props.exp === undefined) n.props.exp = 70;
+      delete n.props.hp;
+    });
     // 预制体节点新增战斗标记/行为脚本属性补齐
     (s.nodes || []).forEach(n => {
       if (n.type !== 'prefab' || !n.props) return;

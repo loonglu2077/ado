@@ -1281,22 +1281,22 @@ const PixiRender = (function () {
           nickT.y = y0 + lineH - nickT.height;
           view.addChild(nickT);
         }
-        // 血条 100×6
+        // 经验条 100×6（绿色系）
         const barY = y0 + lineH + 3;
         const barG = new PIXI.Graphics();
-        fillRoundRect(barG, x0, barY, 100, 6, 3, 0x2b0d0b);
-        strokeRoundRect(barG, x0, barY, 100, 6, 3, 1, 0x86452f);
+        fillRoundRect(barG, x0, barY, 100, 6, 3, 0x0b2b16);
+        strokeRoundRect(barG, x0, barY, 100, 6, 3, 1, 0x2f7a43);
         view.addChild(barG);
-        const hp = Math.max(0, Math.min(100, +p.hp || 70));
-        if (hp > 0) {
-          const strip = canvasTex('hbfill:4', 4, 4, ctx => {
+        const exp = Math.max(0, Math.min(100, +((p.exp != null ? p.exp : (p.hp != null ? p.hp : 70))) || 0));
+        if (exp > 0) {
+          const strip = canvasTex('expfill:4', 4, 4, ctx => {
             const gr = ctx.createLinearGradient(0, 0, 0, 4);
-            gr.addColorStop(0, '#ff6a52'); gr.addColorStop(1, '#a51408');
+            gr.addColorStop(0, '#9bf67a'); gr.addColorStop(1, '#2e9e4f');
             ctx.fillStyle = gr; ctx.fillRect(0, 0, 4, 4);
           });
           const fsp = new PIXI.Sprite(strip);
           fsp.x = x0 + 1; fsp.y = barY + 1;
-          fsp.width = 98 * hp / 100; fsp.height = 4;
+          fsp.width = 98 * exp / 100; fsp.height = 4;
           view.addChild(fsp);
         }
         break;

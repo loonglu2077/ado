@@ -301,7 +301,7 @@ Object.assign(Panels, {
       }
       case 'avatar': {
         const opts = [['', '（无）']].concat(State.project.assets.map(a => [a.id, a.name]));
-        extra = row('头像资源', select('src', P.src, opts)) + row('等级', num('level', P.level)) + row('昵称', txt('name', P.name)) + row('血量%', num('hp', P.hp));
+        extra = row('头像资源', select('src', P.src, opts)) + row('等级', num('level', P.level)) + row('昵称', txt('name', P.name)) + row('经验%', num('exp', P.exp));
         break;
       }
       case 'currency': extra = row('数量', num('amount', P.amount)) + row('类型', select('kind', P.kind, [['gold', '金币'], ['blue', '钻石']])); break;

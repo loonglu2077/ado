@@ -39,7 +39,7 @@ const WIDGET_DEFS = {
   bag:        { label: '背包',   en: 'BagGrid',    cat: 'game', w: 320, h: 280, props: { cols: 8, rows: 8, count: 14, table: '' } },
   healthbar:    { label: '血条',     en: 'HealthBar',      cat: 'game', w: 100, h: 8,  props: { value: 70 } },
   player:       { label: '换装角色', en: 'PaperDoll',      cat: 'game', w: 60,  h: 80, props: { src: '', cols: 4, rows: 1, frames: 4, fps: 8, autoplay: true, scale: 1, flipX: false, faction: 'neutral', script: '' } },
-  avatar:       { label: '头像栏',   en: 'AvatarBar',      cat: 'game', w: 200, h: 52, props: { level: 1, hp: 70, name: '玩家', src: '' } },
+  avatar:       { label: '头像栏',   en: 'AvatarBar',      cat: 'game', w: 200, h: 52, props: { level: 1, exp: 70, name: '玩家', src: '' } },
   currency:     { label: '货币胶囊', en: 'CurrencyBar',    cat: 'game', w: 72,  h: 20, props: { amount: 3000, kind: 'gold' } },
   skillbar:     { label: '技能栏',   en: 'SkillBar',       cat: 'game', w: 44,  h: 220, props: { slots: 5, layout: 'auto', gap: 6, iconSize: 0, showKey: true, cooldown: true, bgColor: '#16181f', borderColor: '#3a3f52', skills: [] } },
   minimap:      { label: '小地图',   en: 'MiniMap',        cat: 'game', w: 150, h: 130, props: { title: '', bindRole: '' } },
@@ -102,7 +102,7 @@ function defaultProject() {
     mkNode('label', '钻石数量', 340, 26, 60, 20, { text: '3000', color: '#ffffff', size: 13 }),
     mkNode('currency', '铜币', 218, 22, 96, 26, { amount: 3000, kind: 'gold' }),
     mkNode('currency', '钻石', 292, 22, 96, 26, { amount: 3000, kind: 'blue' }),
-    mkNode('avatar', '角色头像', 6, 8, 200, 52, { level: 1, hp: 85 }),
+mkNode('avatar', '角色头像', 6, 8, 200, 52, { level: 1, exp: 85 }),
   ];
   // supplybar1 h 修正
   mainNodes.find(n => n.name === 'supplybar1').h = 50;
