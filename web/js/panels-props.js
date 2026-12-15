@@ -335,6 +335,24 @@ Object.assign(Panels, {
         break;
       }
       case 'combatpopup': extra = row('文字', txt('text', P.text)); break;
+      case 'supplybar': {
+        const opts = [['', '（无）']].concat(State.project.assets.map(a => [a.id, a.name]));
+        extra = row('图片资源', select('src', P.src || '', opts))
+          + row('数量', num('count', P.count != null && P.count !== '' ? P.count : 1));
+        break;
+      }
+      case 'backbutton': {
+        const targetOpts = [['', '（选择要绑定的界面）']].concat(
+          (State.project.scenes || []).map(s => [s.name, s.name])
+        );
+        extra = row('文字', txt('text', P.text != null ? P.text : '←'))
+          + row('文字色', color('color', P.color || '#ffffff'))
+          + row('背景色', color('bg', P.bg || '#2b3245'))
+          + row('字号', num('size', P.size != null ? P.size : 20))
+          + row('圆角', num('radius', P.radius != null ? P.radius : 10))
+          + row('绑定界面', select('bindNode', P.bindNode || '', targetOpts));
+        break;
+      }
       case 'svgpath': {
         const opts = [['', '（内置光点）']].concat(State.project.assets.map(a => [a.id, a.name]));
         extra = row('路径Path', txt('path', P.path))

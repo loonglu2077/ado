@@ -246,6 +246,28 @@ Object.assign(Preview, {
         });
       }
 
+      if (node.type === 'backbutton') {
+        v.eventMode = 'static';
+        v.cursor = 'pointer';
+        v.on('pointertap', () => {
+          const targetId = node.props.bindNode || '';
+          if (!targetId) { toast('未绑定要隐藏的界面'); return; }
+          // 绑定的是场景（界面）名：切回主界面（renderScene 会重建当前场景视图）
+          const sc = sceneByName(targetId);
+          if (sc) {
+            const main = sceneByName('主界面') || State.project.scenes.find(s => s.isStart) || State.project.scenes[0];
+            if (main) {
+              this.curSceneId = main.id;
+              this.renderScene();
+            }
+            return;
+          }
+          const tv = PixiRender.getView(this.root, targetId);
+          if (!tv) { toast('绑定的界面不存在'); return; }
+          tv.visible = false;
+        });
+      }
+
       if (node.type === 'tabs' && v.__tabs) {
         const tb = v.__tabs;
         v.eventMode = 'static';

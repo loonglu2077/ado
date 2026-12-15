@@ -30,6 +30,7 @@ const WIDGET_DEFS = {
   infodialog: { label: '信息提示框', en: 'InfoDialog', cat: 'control', w: 200, h: 70, props: { text: '提示内容' } },
   checkbox:   { label: '复选框', en: 'Checkbox',    cat: 'control', w: 64,  h: 24, props: { text: '选项', checked: true } },
   slider:     { label: '滑动条', en: 'Slider',      cat: 'control', w: 180, h: 20, props: { value: 50 } },
+  backbutton: { label: '返回按钮', en: 'BackButton', cat: 'base', x: 24, y: 24, w: 24, h: 24, props: { text: '←', color: '#ffffff', bg: '#2b3245', size: 14, radius: 4, bindNode: '' } },
 
   /* ---------- 游戏 ---------- */
   tilemap:      { label: '瓦片地图', en: 'TileMap',        cat: 'game', x: 2, y: 2, w: 386, h: 864, props: { cell: 32, obstacles: [], static: false, map: '' } },
@@ -43,7 +44,7 @@ const WIDGET_DEFS = {
   skillbar:     { label: '技能栏',   en: 'SkillBar',       cat: 'game', w: 44,  h: 220, props: { slots: 5, layout: 'auto', gap: 6, iconSize: 0, showKey: true, cooldown: true, bgColor: '#16181f', borderColor: '#3a3f52', skills: [] } },
   minimap:      { label: '小地图',   en: 'MiniMap',        cat: 'game', w: 150, h: 130, props: { title: '', bindRole: '' } },
   combatpopup:  { label: '位图飘字', en: 'CombatPopup',    cat: 'game', w: 90,  h: 30, props: { text: '-128' } },
-  supplybar:    { label: '补给格子', en: 'SupplyBar',      cat: 'game', w: 28,  h: 28,  props: {} },
+  supplybar:    { label: '补给格子', en: 'SupplyBar',      cat: 'game', w: 28,  h: 28,  props: { src: '', count: 1 } },
   rigidbody:  { label: '刚体',   en: 'Rigidbody',   cat: 'game', w: 80,  h: 80, props: { mass: 1, drag: 0, angularDrag: 0.05, useGravity: true, isKinematic: false, interpolate: 'none', collision: 'discrete', freezePX: false, freezePY: false, freezePZ: false, freezeRX: false, freezeRY: false, freezeRZ: false } },
   collider:   { label: '角色碰撞', en: 'Collider',    cat: 'game', w: 80,  h: 120, props: { isTrigger: false, material: '', centerX: 0, centerY: 0, centerZ: 0, sizeX: 1, sizeY: 1, sizeZ: 1 } },
   capsule:    { label: '胶囊碰撞体', en: 'CapsuleCollider', cat: 'game', w: 80, h: 160, props: { isTrigger: false, material: '', centerX: 0, centerY: 0, centerZ: 0, radius: 0.5, height: 2, direction: 'y' } },

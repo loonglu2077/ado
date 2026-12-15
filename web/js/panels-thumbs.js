@@ -88,6 +88,7 @@ Object.assign(Panels, {
         case 'currency': return 'rgba(0,0,0,.6)';
         case 'joystick': return 'rgba(210,225,255,.28)';
         case 'talenttree': return '#1b2133';
+        case 'backbutton': return '#2b3245';
         default: return 'rgba(120,130,160,.5)';
       }
     };

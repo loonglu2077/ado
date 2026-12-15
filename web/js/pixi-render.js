@@ -805,6 +805,25 @@ const PixiRender = (function () {
         break;
       }
 
+      case 'backbutton': {
+        const bg = p.bg || '#2b3245';
+        const r = p.radius != null ? +p.radius : 10;
+        const g = new PIXI.Graphics();
+        fillRoundRect(g, 0, 0, w, h, r, bg);
+        strokeRoundRect(g, 0, 0, w, h, r, 1, 0x5a6480);
+        view.addChild(g);
+        const label = txt(p.text != null && p.text !== '' ? p.text : '←', {
+          size: p.size != null ? +p.size : Math.max(12, Math.round(Math.min(w, h) * 0.5)),
+          color: p.color || '#ffffff',
+          bold: true,
+        });
+        label.anchor.set(.5);
+        label.x = w / 2;
+        label.y = h / 2;
+        view.addChild(label);
+        break;
+      }
+
       case 'progressbar': {
         const v = Math.max(0, Math.min(100, +p.value || 0));
         const r = h / 2;
@@ -1548,6 +1567,35 @@ const PixiRender = (function () {
         fillRoundRect(g, 0, 0, w, h, 4, 0x16181f);
         strokeRoundRect(g, 0, 0, w, h, 4, 1, 0x3a3f52);
         view.addChild(g);
+        // 图片资源：在格子内居中完整显示
+        if (p.src) {
+          const url = assetSrc(p.src);
+          if (url) {
+            const sp = new PIXI.Sprite(PIXI.Texture.EMPTY);
+            sp.anchor.set(.5);
+            sp.visible = false;
+            view.addChild(sp);
+            loadTexture(url, tex => {
+              if (view.destroyed) return;
+              sp.texture = tex;
+              const pad = Math.max(1, Math.min(w, h) * 0.08);
+              const s = Math.min((w - pad * 2) / Math.max(1, tex.width), (h - pad * 2) / Math.max(1, tex.height));
+              sp.scale.set(s);
+              sp.x = w / 2;
+              sp.y = h / 2;
+              sp.visible = true;
+            });
+          }
+        }
+        // 数量：右下角
+        const qv = p.count != null && p.count !== '' ? p.count : 1;
+        if (qv !== '' && qv != null) {
+          const q = txt(String(qv), { size: Math.max(8, Math.round(Math.min(w, h) * 0.34)), color: '#ffffff', bold: true, shadow: true });
+          q.anchor.set(1, 1);
+          q.x = w - Math.max(2, w * 0.05);
+          q.y = h - Math.max(1, h * 0.03);
+          view.addChild(q);
+        }
         break;
       }
 
