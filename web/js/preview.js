@@ -146,6 +146,7 @@ const Preview = {
   destroyAllLayers() {
     this.sceneLayers.forEach(layer => {
       this.clearLayerRuntime(layer);
+      this.teardownCamera(layer);
       try {
         if (layer.container.parent) layer.container.parent.removeChild(layer.container);
         layer.container.destroy({ children: true });
@@ -197,12 +198,19 @@ const Preview = {
   buildLayer(layer) {
     const draft = layer.built ? this.snapshotRuntime(layer) : null;
     this.clearLayerRuntime(layer);
+    this.teardownCamera(layer);
     const p = State.project;
     const base = p.scenes.find(s => s.id === layer.id) || p.scenes[0];
     if (!base) return;
     const L = this._adapt || this.computeAdapt();
-    const scene = this.applyAdapt(base, L);
+    let scene = this.applyAdapt(base, L);
     this._adapt = L;
+    // 边缘相机：大瓦片地图 + 大背景图按原始世界坐标渲染，不随 expand 压缩
+    // 用 base（未适配副本）判断世界尺寸，applyAdapt 会把大背景压到视口宽
+    this._grid = this.getWorldGrid(base);
+    const useCam = this.shouldUseCamera(base, this._grid);
+    if (useCam) scene = this.applyWorldGeometry(base, scene, this._grid);
+    layer.__useCam = useCam;
     PixiRender.renderScenePixi(layer.container, scene, true);
     layer.scene = scene;
     layer.views = layer.container.__views;
@@ -213,6 +221,7 @@ const Preview = {
     this.startIdleDemo(scene, layer);
     this.runScripts(scene, layer);
     this.startPathfind(scene, layer);
+    if (useCam) this.setupCamera(scene, layer, this._grid);
     this.bindVarTexts(scene, layer);
     // 清理纯展示视图的命中，避免精灵/文本/图形轮廓吞掉下方按钮、页签的点击
     this.pruneDecorativeHitTargets(layer);

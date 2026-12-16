@@ -67,6 +67,10 @@ Object.assign(Panels, {
     const def = WIDGET_DEFS[n.type];
     let extra = '';
     const P = n.props;
+    // 可绑定角色的下拉项：玩家（换装角色）+ 带动作图集的动画节点
+    const roleOpts = [['', '（不绑定）']].concat(
+      State.project.scenes.flatMap(s => s.nodes).filter(x => x.type === 'player' || x.type === 'sprite').map(x => [x.id, x.name])
+    );
 
     const row = (label, html) => `<div class="pp-row"><label>${label}</label>${html}</div>`;
     const txt = (key, val) => `<input type="text" data-prop="${key}" value="${escapeHTML(val)}">`;
@@ -211,9 +215,6 @@ Object.assign(Panels, {
       }
       case 'joystick':
         {
-        const roleOpts = [['', '（不绑定）']].concat(
-          (curScene().nodes || []).filter(c => c.type === 'player').map(c => [c.id, c.name || c.id])
-        );
         const seg = (key, cur) => {
           const list = [['idle', '待机'], ['walk', '走路'], ['attack', '攻击']];
           const active = list.some(o => o[0] === cur) ? cur : 'walk';
@@ -314,7 +315,9 @@ Object.assign(Panels, {
       case 'tilemap': {
         const mapOpts = [['', '（手动编辑）']].concat((State.project.tilemaps || []).map(t => [t.id, t.name]));
         extra = row('格子大小', num('cell', P.cell)) + row('静态', check('static', P.static))
-          + row('地图资源', select('map', P.map || '', mapOpts));
+          + row('地图资源', select('map', P.map || '', mapOpts))
+          + row('边缘相机', check('camera', P.camera !== false))
+          + row('绑定角色', select('bindRole', P.bindRole || '', roleOpts));
         break;
       }
       case 'player': {
@@ -390,9 +393,6 @@ Object.assign(Panels, {
       }
       case 'healthbar': extra = row('血量%', num('value', P.value)); break;
       case 'minimap': {
-        const roleOpts = [['', '（不绑定）']].concat(
-          (curScene().nodes || []).filter(c => c.type === 'player').map(c => [c.id, c.name || c.id])
-        );
         extra = row('地名', txt('title', P.title)) + row('绑定角色', select('bindRole', P.bindRole || '', roleOpts));
         break;
       }

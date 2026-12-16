@@ -543,15 +543,23 @@ Object.assign(Preview, {
         const roleNode = scene.nodes.find(n => n.id === node.props.bindRole && n.type === 'player');
         const rv = roleNode ? PixiRender.getView(root, roleNode.id) : null;
         if (rv) {
-          const p0 = rv.getGlobalPosition();
+          // 相机开启时角色在 world 容器内，local 坐标即世界坐标；否则用全局坐标
+          const camOf = () => (typeof Preview.cameraOf === 'function' ? Preview.cameraOf(layer) : null);
+          const worldPos = () => {
+            const cam = camOf();
+            if (cam) return { x: rv.x, y: rv.y };
+            const gp = rv.getGlobalPosition();
+            return { x: gp.x, y: gp.y };
+          };
+          const p0 = worldPos();
           let m0x = p0.x, m0y = p0.y;
-          v.__minimap.setCoord(roleNode.x, roleNode.y);
+          v.__minimap.setCoord(p0.x, p0.y);
           const sync = setInterval(() => {
             if (v.destroyed || rv.destroyed) { clearInterval(sync); return; }
-            const gp = rv.getGlobalPosition();
+            const gp = worldPos();
             const rdx = gp.x - m0x, rdy = gp.y - m0y;
             v.__minimap.setOffset(rdx, rdy);
-            v.__minimap.setCoord(roleNode.x + rdx, roleNode.y + rdy);
+            v.__minimap.setCoord(gp.x, gp.y);
           }, 16);
           layer.timers.push(sync);
         }

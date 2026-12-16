@@ -1376,10 +1376,22 @@ const PixiRender = (function () {
         break;
       }
       case 'tilemap': {
-        // 瓦片地图：无背景色，仅格子线；障碍格子红色半透标记（编辑器中点选/框选格子，右键切换障碍；绑定地图资源时以资源数据为准）
-        // 运行模式不画：格子线与障碍标记都是编辑器辅助显示，碰撞/寻路逻辑仍走 gridpath.js 读 props.obstacles，不依赖渲染
-        if (runMode) break;
+        // 瓦片地图：编辑器里画格子线与障碍红块（辅助显示）；
+        // 运行模式画绑定地图资源的底图（bgImage），碰撞/寻路仍走 obstacles 数据，
+        // 不依赖渲染。视口平移由 camera.js 负责，这里只画世界内容。
         const ref = p.map && State.project.tilemaps ? State.project.tilemaps.find(t => t.id === p.map) : null;
+        if (runMode) {
+          const bg = ref && (ref.bgImage || ref.src);
+          if (bg) {
+            loadTexture(assetSrc(bg), tex => {
+              if (view.destroyed) return;
+              const sp = new PIXI.Sprite(tex);
+              sp.width = w; sp.height = h;
+              view.addChildAt(sp, 0);
+            });
+          }
+          break;
+        }
         const cell = ref ? ref.cell : (p.cell | 0 || 32);
         const obsList = ref ? ref.obstacles : p.obstacles || [];
         const g = new PIXI.Graphics();

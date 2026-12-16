@@ -10,6 +10,7 @@
     "js/pixi-render.js",
     "js/preview.js",
     "js/preview-interactions.js",
-    "js/preview-fx.js"
+    "js/preview-fx.js",
+    "js/camera.js"
   ]
 }
