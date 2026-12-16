@@ -17,7 +17,10 @@ Object.assign(Preview, {
     const p = State.project;
     const tm = scene.nodes.find(n => n.type === 'tilemap' && !n.hidden);
     if (!tm) return null;
-    const tRef = tm.props && tm.props.map && (p.tilemaps || []).find(t => t.id === tm.props.map);
+    // 地图资源：节点显式绑定的优先；没有绑定（属性面板已移除选择器）时，
+    // 退回工程里最新保存的那张地图——瓦片地图工具保存即写入 project.tilemaps
+    const tRef = (tm.props && tm.props.map && (p.tilemaps || []).find(t => t.id === tm.props.map))
+             || ((p.tilemaps || []).length ? p.tilemaps[p.tilemaps.length - 1] : null);
     const cell = Math.max(1, Math.floor((tRef && tRef.cell) || (tm.props && tm.props.cell) || 32) || 32);
 
     // 世界尺寸：地图资源背景尺寸 > 场景大图 > 地图资源 cols×cell > 节点自身

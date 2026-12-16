@@ -313,9 +313,7 @@ Object.assign(Panels, {
         break;
       }
       case 'tilemap': {
-        const mapOpts = [['', '（手动编辑）']].concat((State.project.tilemaps || []).map(t => [t.id, t.name]));
         extra = row('格子大小', num('cell', P.cell)) + row('静态', check('static', P.static))
-          + row('地图资源', select('map', P.map || '', mapOpts))
           + row('边缘相机', check('camera', P.camera !== false))
           + row('绑定角色', select('bindRole', P.bindRole || '', roleOpts));
         break;

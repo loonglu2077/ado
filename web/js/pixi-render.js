@@ -1379,7 +1379,9 @@ const PixiRender = (function () {
         // 瓦片地图：编辑器里画格子线与障碍红块（辅助显示）；
         // 运行模式画绑定地图资源的底图（bgImage），碰撞/寻路仍走 obstacles 数据，
         // 不依赖渲染。视口平移由 camera.js 负责，这里只画世界内容。
-        const ref = p.map && State.project.tilemaps ? State.project.tilemaps.find(t => t.id === p.map) : null;
+        // 未显式绑定地图资源时，退回工程里最新保存的那张（属性面板已无选择器）
+        const tList = State.project.tilemaps || [];
+        const ref = (p.map && tList.find(t => t.id === p.map)) || (tList.length ? tList[tList.length - 1] : null);
         if (runMode) {
           const bg = ref && (ref.bgImage || ref.src);
           if (bg) {
