@@ -325,6 +325,16 @@ Object.assign(CanvasEd, {
       }
       node.x = Math.round(x); node.y = Math.round(y);
       node.w = Math.round(w); node.h = Math.round(h);
+      // 从左侧/顶部缩放父容器时，后代随父容器原点位移
+      const ddx = node.x - o.x, ddy = node.y - o.y;
+      if (ddx || ddy) {
+        descendantIdsOf(node.id).forEach(id => {
+          const c = findNode(id);
+          if (!c) return;
+          c.x += ddx; c.y += ddy;
+          this.syncNodePos(c);
+        });
+      }
       this.syncNodePos(node);   // 尺寸变化时 syncNodeView 自动重建内容
       this.syncSelectionUI();
       Panels.renderProps();

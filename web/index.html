@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>123IDE</title>
-<link rel="stylesheet" href="css/style.css?v=202612150115">
+<link rel="stylesheet" href="css/style.css?v=202612152200">
 </head>
 <body>
 <div id="app">
@@ -4908,6 +4908,17 @@
       <button class="btn small" id="btnResize" style="width:100%">应用尺寸\Sbutton>
     \Sdiv>
     <div class="side-section">
+      <div class="side-title">背景图（铺在瓦片下层）\Sdiv>
+      <div class="form-row"><label>背景图\Slabel><select id="bgSel"><option value="">（无）\Soption>\Sselect>\Sdiv>
+      <div style="display:flex;gap:6px;margin-bottom:6px">
+        <button class="btn small ghost" id="btnBgUpload" style="flex:1">上传图片\Sbutton>
+        <button class="btn small ghost" id="btnBgClear" style="flex:1">清除背景\Sbutton>
+      \Sdiv>
+      <div class="form-row"><label>铺放方式\Slabel><select id="bgModeSel"><option value="stretch">拉伸铺满\Soption><option value="contain">等比适应\Soption><option value="repeat">平铺\Soption>\Sselect>\Sdiv>
+      <div class="form-row"><label>透明度\Slabel><input type="range" id="bgOpacity" min="10" max="100" value="100" style="padding:0;border:none;background:transparent">\Sdiv>
+      <div class="hint">背景图绘制在最底层，格子线与障碍仍在上层，方便对照图片摆放瓦片。\Sdiv>
+    \Sdiv>
+    <div class="side-section">
       <div class="side-title">寻路演示\Sdiv>
       <button class="btn small" id="btnPath" style="width:100%">🧭 计算路径\Sbutton>
       <div style="height:6px">\Sdiv>
@@ -4943,6 +4954,7 @@
 \Sdiv>
 
 <input type="file" id="mapFileInput" accept=".json,application/json" style="display:none">
+<input type="file" id="bgFileInput" accept="image/*" style="display:none">
 
 <script>
 (function () {
@@ -4962,7 +4974,22 @@
     path: null,             // A* 结果
     undo: [], redo: [],
     libId: null,            // 当前加载的地图库条目 id
+    bgImage: '',            // 背景图（dataURL 或工程资源 id/名称）
+    bgName: '',             // 已上传背景图文件名
+    bgMode: 'stretch',      // stretch | contain | repeat
+    bgOpacity: 100,         // 10 ~ 100
   };
+
+  const bgImg = new Image();
+  let bgSrcLoaded = '';
+  bgImg.onload = () => { bgSrcLoaded = bgImg.src; draw(); };
+  bgImg.onerror = () => { bgSrcLoaded = ''; draw(); };
+  function resolveBgSrc(v) {
+    if (!v) return '';
+    if (/^(data:|https?:|blob:)/.test(v)) return v;
+    const a = ((project && project.assets) || []).find(x => x.id === v || x.name === v);
+    return a ? (a.dataUrl || a.url || '') : '';
+  }
 
   let project = null;
   const maps = () => project.tilemaps = project.tilemaps || [];
@@ -5045,12 +5072,25 @@
   }
   function draw() {
     ctx.clearRect(0, 0, cv.width, cv.height);
-    // 底色 + 格子线（棋盘纹理）
     const cell = state.cell;
-    for (let r = 0; r < state.rows; r++) {
-      for (let c = 0; c < state.cols; c++) {
-        ctx.fillStyle = (c + r) % 2 ? '#1d2233' : '#181d2c';
-        ctx.fillRect(c * cell, r * cell, cell, cell);
+    // 最底层：背景图（铺在瓦片/障碍下层，便于对照图片摆放瓦片）
+    const bgSrc = resolveBgSrc(state.bgImage);
+    let bgDrawn = false;
+    if (bgSrc) {
+      if (bgSrcLoaded !== bgSrc) {
+        if (bgImg.src !== bgSrc) bgImg.src = bgSrc;
+      } else if (bgImg.naturalWidth > 0 && bgImg.naturalHeight > 0) {
+        drawBackground(bgImg);
+        bgDrawn = true;
+      }
+    }
+    // 无背景图时绘制底色棋盘纹理
+    if (!bgDrawn) {
+      for (let r = 0; r < state.rows; r++) {
+        for (let c = 0; c < state.cols; c++) {
+          ctx.fillStyle = (c + r) % 2 ? '#1d2233' : '#181d2c';
+          ctx.fillRect(c * cell, r * cell, cell, cell);
+        }
       }
     }
     // 障碍
@@ -5088,6 +5128,25 @@
     for (let x = 0; x <= cv.width; x += cell) { ctx.moveTo(x + .5, 0); ctx.lineTo(x + .5, cv.height); }
     for (let y = 0; y <= cv.height; y += cell) { ctx.moveTo(0, y + .5); ctx.lineTo(cv.width, y + .5); }
     ctx.stroke();
+  }
+  function drawBackground(img) {
+    const W = cv.width, H = cv.height;
+    const iw = img.naturalWidth, ih = img.naturalHeight;
+    const alpha = Math.max(0.1, Math.min(1, (state.bgOpacity || 100) / 100));
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    if (state.bgMode === 'contain') {
+      const s = Math.min(W / iw, H / ih);
+      const dw = iw * s, dh = ih * s;
+      ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+    } else if (state.bgMode === 'repeat') {
+      for (let y = 0; y < H; y += ih) {
+        for (let x = 0; x < W; x += iw) ctx.drawImage(img, x, y);
+      }
+    } else {
+      ctx.drawImage(img, 0, 0, W, H);
+    }
+    ctx.restore();
   }
   function drawMark(p, color, label) {
     const cell = state.cell;
@@ -5229,6 +5288,58 @@
     draw(); markDirty();
   });
 
+  /* ---------------- 背景图设置 ---------------- */
+  function renderBgOptions() {
+    const sel = $('bgSel');
+    const cur = state.bgImage || '';
+    const opts = [['', '（无）']];
+    ((project && project.assets) || []).forEach(a => {
+      if (a && (a.dataUrl || a.url)) opts.push([a.id || a.name, a.name || a.id]);
+    });
+    if (cur && /^(data:|https?:|blob:)/.test(cur) && !opts.some(o => o[0] === cur)) {
+      opts.push([cur, state.bgName || '已上传图片']);
+    }
+    sel.innerHTML = opts.map(([v, t]) => '<option value="' + escapeHTML(v) + '">' + escapeHTML(t) + '\Soption>').join('');
+    sel.value = opts.some(o => o[0] === cur) ? cur : '';
+    $('bgModeSel').value = state.bgMode || 'stretch';
+    $('bgOpacity').value = state.bgOpacity != null ? state.bgOpacity : 100;
+  }
+  $('bgSel').addEventListener('change', () => {
+    state.bgImage = $('bgSel').value || '';
+    bgSrcLoaded = '';
+    draw(); markDirty();
+  });
+  $('btnBgClear').addEventListener('click', () => {
+    if (!state.bgImage) return;
+    state.bgImage = ''; state.bgName = '';
+    bgSrcLoaded = '';
+    renderBgOptions(); draw(); markDirty();
+  });
+  $('bgModeSel').addEventListener('change', () => {
+    state.bgMode = $('bgModeSel').value || 'stretch';
+    draw(); markDirty();
+  });
+  $('bgOpacity').addEventListener('input', () => {
+    state.bgOpacity = Math.max(10, Math.min(100, parseInt($('bgOpacity').value, 10) || 100));
+    draw(); markDirty();
+  });
+  $('btnBgUpload').addEventListener('click', () => $('bgFileInput').click());
+  $('bgFileInput').addEventListener('change', () => {
+    const f = $('bgFileInput').files[0];
+    $('bgFileInput').value = '';
+    if (!f) return;
+    if (!/^image\\//.test(f.type)) { toast('请选择图片文件'); return; }
+    const fr = new FileReader();
+    fr.onload = () => {
+      state.bgImage = String(fr.result || '');
+      state.bgName = f.name || '已上传图片';
+      bgSrcLoaded = '';
+      renderBgOptions(); draw(); markDirty();
+      toast('背景图已设置：' + state.bgName);
+    };
+    fr.readAsDataURL(f);
+  });
+
   /* ---------------- 地图库 ---------------- */
   function toData() {
     return {
@@ -5238,6 +5349,10 @@
       obstacles: [...state.obstacles],
       start: state.start ? state.start.c + ',' + state.start.r : '',
       end: state.end ? state.end.c + ',' + state.end.r : '',
+      bgImage: state.bgImage || '',
+      bgName: state.bgName || '',
+      bgMode: state.bgMode || 'stretch',
+      bgOpacity: state.bgOpacity != null ? state.bgOpacity : 100,
     };
   }
   function loadData(d) {
@@ -5250,8 +5365,13 @@
     state.start = d.start ? (() => { const [c, r] = String(d.start).split(',').map(Number); return (c >= 0 && r >= 0) ? { c, r } : null; })() : null;
     state.end = d.end ? (() => { const [c, r] = String(d.end).split(',').map(Number); return (c >= 0 && r >= 0) ? { c, r } : null; })() : null;
     state.path = null;
+    state.bgImage = d.bgImage || '';
+    state.bgName = d.bgName || '';
+    state.bgMode = ['stretch', 'contain', 'repeat'].includes(d.bgMode) ? d.bgMode : 'stretch';
+    state.bgOpacity = Math.max(10, Math.min(100, parseInt(d.bgOpacity, 10) || 100));
+    bgSrcLoaded = '';
     $('colsInp').value = state.cols; $('rowsInp').value = state.rows; $('cellSel').value = state.cell;
-    fitCanvas(); draw();
+    renderBgOptions(); fitCanvas(); draw();
   }
   function renderLib() {
     const root = $('mapLib');
@@ -5323,7 +5443,7 @@
   if (!loadProject()) {
     $('btnSave').disabled = true;
   }
-  fitCanvas(); draw(); renderLib();
+  renderBgOptions(); fitCanvas(); draw(); renderLib();
 })();
 \Sscript>
 \Sbody>
@@ -9995,27 +10115,27 @@ window.__TOOL_PAGES__ = (function () {
 })();
 </script>
 <script src="vendor/pixi.min.js"></script>
-<script src="js/data.js?v=202612151520"></script>
-<script src="js/widgets-data.js?v=202612150350"></script>
+<script src="js/data.js?v=202612151815"></script>
+<script src="js/widgets-data.js?v=202612151815"></script>
 <script src="js/pathfind.js?v=202612140002"></script>
 <script src="js/state.js?v=202612151520"></script>
 <script src="js/richtext-markup.js?v=202612140002"></script>
 <script src="js/render.js?v=202612140002"></script>
-<script src="js/render-kit.js?v=202612140002"></script>
-<script src="js/pixi-render.js?v=202612151520"></script>
+<script src="js/render-kit.js?v=202612152110"></script>
+<script src="js/pixi-render.js?v=202612160100"></script>
 <script src="js/canvas.js?v=202612140002"></script>
-<script src="js/canvas-interactions.js?v=202612140002"></script>
+<script src="js/canvas-interactions.js?v=202612151610"></script>
 <script src="js/panels.js?v=202612142510"></script>
 <script src="js/panels-prefab.js?v=202612140002"></script>
 <script src="js/panels-hierarchy.js?v=202612140002"></script>
-<script src="js/panels-props.js?v=202612151520"></script>
-<script src="js/panels-thumbs.js?v=202612151330"></script>
+<script src="js/panels-props.js?v=202612152200"></script>
+<script src="js/panels-thumbs.js?v=202612151850"></script>
 <script src="js/toolbar.js?v=202612140002"></script>
 <script src="js/backup.js?v=202612140002"></script>
 <script src="js/projects.js?v=202612142500"></script>
-<script src="js/preview.js?v=202612151530"></script>
-<script src="js/preview-interactions.js?v=202612151530"></script>
-<script src="js/preview-fx.js?v=202612151530"></script>
+<script src="js/preview.js?v=202612151900"></script>
+<script src="js/preview-interactions.js?v=202612151815"></script>
+<script src="js/preview-fx.js?v=202612152145"></script>
 <script src="js/statusbar.js?v=202612140002"></script>
 <script src="js/ai-agent.js?v=202612150010"></script>
 <script>

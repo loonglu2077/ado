@@ -73,7 +73,7 @@ Object.assign(Panels, {
         case 'image': return 'rgba(140,150,180,.45)';
         case 'sprite': return 'rgba(170,130,220,.5)';
         case 'spritesheet': return 'rgba(170,130,220,.5)';
-        case 'particle': case 'svgpath': return 'rgba(255,215,106,.5)';
+        case 'particle': case 'particletrail': case 'svgpath': return 'rgba(255,215,106,.5)';
         case 'chatbox': return 'rgba(0,0,0,.65)';
         case 'navbar': return '#202742';
         case 'list': return 'rgba(30,36,56,.9)';

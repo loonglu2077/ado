@@ -78,17 +78,17 @@ Object.assign(Panels, {
 
     switch (n.type) {
       case 'label':
-        extra = row('文字', txt('text', P.text)) + row('颜色', color('color', P.color)) + row('字号', num('size', P.size))
+        extra = row('文本', txt('text', P.text)) + row('颜色', color('color', P.color)) + row('字号', num('size', P.size))
           + row('加粗', check('bold', P.bold)) + row('对齐', select('align', P.align, [['left', '左'], ['center', '中'], ['right', '右']]))
           + row('阴影', check('shadow', P.shadow));
         break;
       case 'marquee':
-        extra = row('文字', txt('text', P.text)) + row('颜色', color('color', P.color)) + row('字号', num('size', P.size))
+        extra = row('文本', txt('text', P.text)) + row('颜色', color('color', P.color)) + row('字号', num('size', P.size))
           + row('加粗', check('bold', P.bold)) + row('速度', num('speed', P.speed))
           + row('方向', select('dir', P.dir, [['left', '向左'], ['right', '向右']]));
         break;
       case 'richtext':
-        extra = row('文字', txt('text', P.text)) + row('默认色', color('color', P.color))
+        extra = row('文本', txt('text', P.text)) + row('默认色', color('color', P.color))
           + row('默认字号', num('size', P.size)) + row('行间距', num('lineGap', P.lineGap));
         break;
       case 'rect':
@@ -113,11 +113,31 @@ Object.assign(Panels, {
       case 'particle': {
         const opts = [['', '（内置光点）']].concat(State.project.assets.map(a => [a.id, a.name]));
         extra = row('粒子贴图', select('src', P.src, opts))
-          + row('发射模式', select('mode', P.mode, [['fountain', '喷泉'], ['snow', '飘落'], ['burst', '爆发']]))
+          + row('发射模式', select('mode', P.mode, [
+            ['fountain', '喷泉'], ['snow', '飘落'], ['burst', '爆发'],
+            ['flame', '火焰'], ['smoke', '烟雾'], ['rain', '下雨'], ['meteor', '流星'],
+            ['explode', '爆炸'], ['ring', '环形扩散'], ['converge', '汇聚'],
+            ['vortex', '漩涡'], ['orbit', '环绕'], ['sparkle', '星光闪烁'], ['stream', '定向喷射']
+          ]))
+          + row('触发方式', select('trigger', P.trigger || 'loop', [['loop', '循环'], ['once', '单次'], ['click', '点击触发']]))
+          + ((P.mode || 'fountain') === 'stream'
+            ? row('方向(度)', num('angle', P.angle != null ? P.angle : 270))
+              + row('扩散(度)', num('spread', P.spread != null ? P.spread : 45))
+            : '')
           + row('数量', num('count', P.count))
           + row('大小', num('size', P.size))
           + row('速度', num('speed', P.speed))
           + row('颜色', color('color', P.color));
+        break;
+      }
+      case 'particletrail': {
+        const opts = [['', '（内置光点）']].concat(State.project.assets.map(a => [a.id, a.name]));
+        extra = row('粒子贴图', select('src', P.src, opts))
+          + row('粒子大小', num('size', P.size != null ? P.size : 8))
+          + row('持续时间', num('life', P.life != null ? P.life : .45))
+          + row('发射间距', num('spacing', P.spacing != null ? P.spacing : 6))
+          + row('最大粒子数', num('count', P.count != null ? P.count : 80))
+          + row('颜色', color('color', P.color || '#ffd76a'));
         break;
       }
       case 'sprite': {
@@ -175,7 +195,7 @@ Object.assign(Panels, {
         const sceneOpts = [['', '（选择要绑定的界面）']].concat(
           (State.project.scenes || []).map(s => [s.name, s.name])
         );
-        extra = row('文字', txt('text', P.text)) + row('文字色', color('color', P.color)) + row('背景色', color('bg', P.bg))
+        extra = row('文本', txt('text', P.text)) + row('文本色', color('color', P.color)) + row('背景色', color('bg', P.bg))
           + row('字号', num('size', P.size))
           + row('点击行为', select('action', act, [['none', '无'], ['goto', '切换场景'], ['toast', '弹出信息'], ['script', '执行脚本']]));
         if (act === 'goto') {
@@ -194,10 +214,22 @@ Object.assign(Panels, {
         const roleOpts = [['', '（不绑定）']].concat(
           (curScene().nodes || []).filter(c => c.type === 'player').map(c => [c.id, c.name || c.id])
         );
+        const seg = (key, cur) => {
+          const list = [['idle', '待机'], ['walk', '走路'], ['attack', '攻击']];
+          const active = list.some(o => o[0] === cur) ? cur : 'walk';
+          const idx = Math.max(0, list.findIndex(o => o[0] === active));
+          return `<div class="pp-seg" data-seg="${key}" data-value="${active}" style="--i:${idx}">`
+            + `<span class="pp-seg-thumb"></span>`
+            + list.map(([v, t]) => `<button type="button" class="pp-seg-item${v === active ? ' active' : ''}" data-seg-value="${v}">${t}</button>`).join('')
+            + `</div><input type="hidden" data-prop="${key}" value="${active}">`;
+        };
+        const pct = Math.max(50, Math.min(100, P.scale != null && +P.scale > 0 ? +P.scale : 100));
         extra = row('颜色', color('color', P.color || '#dbe9ff'))
           + row('透明度', num('opacity', P.opacity != null ? P.opacity : 0.85))
           + row('死区', num('deadZone', P.deadZone != null ? P.deadZone : 0.12))
+          + row('缩放', `<input type="range" min="50" max="100" step="1" data-prop="scale" value="${pct}"><span class="pp-range-val" style="flex:0 0 40px;text-align:right;color:#cfd5e6;font-size:12px">${pct}%</span>`)
           + row('绑定角色', select('bindRole', P.bindRole || '', roleOpts))
+          + row('绑定动作', seg('bindAction', P.bindAction || 'walk'))
           + row('左右跟随', check('flipFollow', P.flipFollow !== false));
         }
         break;
@@ -222,7 +254,7 @@ Object.assign(Panels, {
         }
         break;
       }
-      case 'input': extra = row('占位文字', txt('placeholder', P.placeholder)); break;
+      case 'input': extra = row('占位文本', txt('placeholder', P.placeholder)); break;
       case 'navbar': {
         const items = String(P.items || '').split(',').map(s => s.trim()).filter(Boolean);
         const links = P.navLinks || {};
@@ -242,7 +274,7 @@ Object.assign(Panels, {
         break;
       }
       case 'infodialog': extra = row('内容', `<textarea data-prop="text" rows="3">${escapeHTML(P.text)}</textarea>`); break;
-      case 'checkbox': extra = row('文字', txt('text', P.text)) + row('勾选', check('checked', P.checked)); break;
+      case 'checkbox': extra = row('文本', txt('text', P.text)) + row('勾选', check('checked', P.checked)); break;
       case 'slider': extra = row('值%', num('value', P.value)); break;
       case 'rigidbody': {
         // 1:1 复刻 Unity Rigidbody Inspector：属性与默认值同 Unity
@@ -289,11 +321,29 @@ Object.assign(Panels, {
         const opts = [['', '（无）']].concat(State.project.assets.map(a => [a.id, a.name]));
         const scripts = State.project.scripts || [];
         const sOpts = [['', '（无）']].concat(scripts.map(s => [s.id, s.name]));
-        extra = row('自动播放', check('autoplay', P.autoplay))
+        const val = (v, fb) => v != null && v !== '' ? v : fb;
+        const defCols = val(P.cols, 4), defRows = val(P.rows, 1), defFrames = val(P.frames, 4), defFps = val(P.fps, 8);
+        const sec = (title) => `<div class="pp-sub" style="font-weight:600;color:#fff;margin:14px 0 8px">${title}</div>`;
+        const seg = (key, cur) => {
+          const list = [['idle', '待机'], ['walk', '走路'], ['attack', '攻击']];
+          const active = list.some(o => o[0] === cur) ? cur : 'idle';
+          const idx = Math.max(0, list.findIndex(o => o[0] === active));
+          return `<div class="pp-seg" data-seg="${key}" data-value="${active}" style="--i:${idx}">`
+            + `<span class="pp-seg-thumb"></span>`
+            + list.map(([v, t]) => `<button type="button" class="pp-seg-item${v === active ? ' active' : ''}" data-seg-value="${v}">${t}</button>`).join('')
+            + `</div><input type="hidden" data-prop="${key}" value="${active}">`;
+        };
+        const actionRows = (key, name, src, cols, rows, frames, fps) => sec(name + '动作')
+          + row(name + '图集', select(key + 'Src', src, opts))
+          + pair('列数', num(key + 'Cols', cols), '行数', num(key + 'Rows', rows))
+          + pair('总帧数', num(key + 'Frames', frames), '帧率', num(key + 'Fps', fps));
+        extra = row('默认播放', seg('defaultAction', P.defaultAction || 'idle'))
+          + actionRows('idle', '待机', P.idleSrc || P.src || '', val(P.idleCols, defCols), val(P.idleRows, defRows), val(P.idleFrames, defFrames), val(P.idleFps, defFps))
+          + actionRows('walk', '走路', P.walkSrc || '', val(P.walkCols, 4), val(P.walkRows, 1), val(P.walkFrames, 4), val(P.walkFps, 8))
+          + actionRows('attack', '攻击', P.attackSrc || '', val(P.attackCols, 4), val(P.attackRows, 1), val(P.attackFrames, 4), val(P.attackFps, 8))
+          + sec('基础属性')
+          + row('自动播放', check('autoplay', P.autoplay))
           + row('水平翻转', check('flipX', P.flipX))
-          + row('图片资源', select('src', P.src || '', opts))
-          + pair('列数', num('cols', P.cols), '行数', num('rows', P.rows))
-          + pair('总帧数', num('frames', P.frames), '帧率', num('fps', P.fps))
           + row('缩放', num('scale', P.scale != null ? P.scale : 1))
           + row('战斗标记', select('faction', P.faction || 'neutral', [['ally', '我方'], ['enemy', '敌方'], ['neutral', '中立']]))
           + row('行为脚本', select('script', P.script || '', sOpts) + '<button class="tb-btn" id="ppImportScript" style="flex:0 0 auto;padding:5px 10px" title="导入运行目录下的 js 脚本">导入</button>');
@@ -307,16 +357,28 @@ Object.assign(Panels, {
       case 'currency': extra = row('数量', num('amount', P.amount)) + row('类型', select('kind', P.kind, [['gold', '金币'], ['blue', '钻石']])); break;
       case 'skillbar': {
         const skills = State.project.skills || [];
-        const sOpts = [['', '（演示图标）']].concat(skills.map(s => [s.id, (s.icon ? s.icon + ' ' : '') + s.name]));
-        const slotN = Math.max(1, Math.min(12, P.slots | 0 || 5));
-        const bound = Array.isArray(P.skills) ? P.skills : [];
-        extra = pair('格子数', num('slots', P.slots != null ? P.slots : 5), '间距', num('gap', P.gap != null ? P.gap : 6))
-          + pair('排列方向', select('layout', P.layout || 'auto', [['auto', '自动'], ['row', '横向'], ['col', '纵向']]), '图标大小', num('iconSize', P.iconSize != null ? P.iconSize : 0))
-          + pair('快捷键', check('showKey', P.showKey !== false), '冷却演示', check('cooldown', P.cooldown !== false))
-          + pair('背景色', color('bgColor', P.bgColor || '#16181f'), '边框色', color('borderColor', P.borderColor || '#3a3f52'));
-        for (let i = 0; i < slotN; i++) {
-          extra += row('技能' + (i + 1), `<select data-skill-slot="${i}">${sOpts.map(([v, t]) => `<option value="${v}" ${String(bound[i] || '') === String(v) ? 'selected' : ''}>${t}</option>`).join('')}</select>`);
-        }
+        const icons = (typeof WIDGET_DEMO !== 'undefined' && Array.isArray(WIDGET_DEMO.skillIcons) && WIDGET_DEMO.skillIcons.length)
+          ? WIDGET_DEMO.skillIcons.slice()
+          : ['🗡️', '🔥', '❄️', '⚡', '🛡️', '💫', '🏹', '🌀', '💥', '🌿', '🔮'];
+        const scripts = State.project.scripts || [];
+        const scriptOpts = [['', '（无脚本）']].concat(scripts.map(s => [s.id, s.name]));
+        const slots = resolveSkillbarSlots(P, skills);
+        let cards = '';
+        slots.forEach((cfg, i) => {
+          const iconList = icons.includes(cfg.icon) ? icons : [cfg.icon].concat(icons);
+          cards += `<div class="pp-skill-card">
+            <div class="pp-skill-title">技能 ${i + 1}</div>
+            <div class="pp-row"><label>图标</label><select data-skill-index="${i}" data-skill-field="icon">${iconList.map(ic => `<option value="${escapeHTML(ic)}" ${cfg.icon === ic ? 'selected' : ''}>${escapeHTML(ic)}</option>`).join('')}</select></div>
+            <div class="pp-row"><label>冷却(秒)</label><input type="number" min="0" step="0.1" value="${cfg.cooldown}" data-skill-index="${i}" data-skill-field="cooldown"></div>
+            <div class="pp-row"><label>脚本</label><select data-skill-index="${i}" data-skill-field="script">${scriptOpts.map(([v, t]) => `<option value="${escapeHTML(v)}" ${String(cfg.script) === String(v) ? 'selected' : ''}>${escapeHTML(t)}</option>`).join('')}</select></div>
+          </div>`;
+        });
+        extra = row('排列方向', select('layout', P.layout === 'row' ? 'row' : 'col', [['col', '竖排'], ['row', '横排']]))
+          + pair('间距', num('gap', P.gap != null ? P.gap : 6), '图标大小', num('iconSize', P.iconSize != null ? P.iconSize : 0))
+          + row('快捷键', check('showKey', P.showKey !== false))
+          + pair('背景色', color('bgColor', P.bgColor || '#16181f'), '边框色', color('borderColor', P.borderColor || '#3a3f52'))
+          + '<div class="pp-section-title" style="margin-top:14px">技能配置（固定 5 个）</div>'
+          + cards;
         break;
       }
       case 'talenttree': {
@@ -334,7 +396,16 @@ Object.assign(Panels, {
         extra = row('地名', txt('title', P.title)) + row('绑定角色', select('bindRole', P.bindRole || '', roleOpts));
         break;
       }
-      case 'combatpopup': extra = row('文字', txt('text', P.text)); break;
+      case 'combatpopup': {
+        extra = row('文本', txt('text', P.text))
+          + row('颜色', color('color', P.color || '#ff5340'))
+          + row('字号', num('size', P.size != null ? P.size : 13))
+          + row('字体', `<input type="text" data-prop="font" value="${escapeHTML(P.font || '')}" placeholder="默认字体">`)
+          + row('是否描边', check('stroke', P.stroke))
+          + row('是否阴影', check('shadow', P.shadow !== false))
+          + row('持续时间', num('duration', P.duration != null ? P.duration : 1.2));
+        break;
+      }
       case 'supplybar': {
         const opts = [['', '（无）']].concat(State.project.assets.map(a => [a.id, a.name]));
         extra = row('图片资源', select('src', P.src || '', opts))
@@ -345,8 +416,8 @@ Object.assign(Panels, {
         const targetOpts = [['', '（选择要绑定的界面）']].concat(
           (State.project.scenes || []).map(s => [s.name, s.name])
         );
-        extra = row('文字', txt('text', P.text != null ? P.text : '←'))
-          + row('文字色', color('color', P.color || '#ffffff'))
+        extra = row('文本', txt('text', P.text != null ? P.text : '←'))
+          + row('文本色', color('color', P.color || '#ffffff'))
           + row('背景色', color('bg', P.bg || '#2b3245'))
           + row('字号', num('size', P.size != null ? P.size : 20))
           + row('圆角', num('radius', P.radius != null ? P.radius : 10))
@@ -372,6 +443,9 @@ Object.assign(Panels, {
 
     // 父容器候选：场景内全部容器，排除自身及其后代（防循环挂接）
     const descSet = new Set(descendantIdsOf(n.id));
+    const parentNode = n.parent ? findNode(n.parent) : null;
+    const dispX = parentNode ? n.x - parentNode.x : n.x;
+    const dispY = parentNode ? n.y - parentNode.y : n.y;
     const parentOpts = '<option value="">无</option>' + curScene().nodes
       .filter(c => c.type === 'container' && c.id !== n.id && !descSet.has(c.id))
       .map(c => `<option value="${c.id}" ${n.parent === c.id ? 'selected' : ''}>${escapeHTML(c.name)}</option>`).join('');
@@ -395,7 +469,7 @@ Object.assign(Panels, {
       <div class="pp-section-title">${def ? def.label : n.type} · ${escapeHTML(n.name)}</div>
       <div class="pp-row"><label>名称</label><input type="text" id="ppName" value="${escapeHTML(n.name)}"></div>
       <div class="pp-row"><label>父容器</label><select id="ppParent">${parentOpts}</select></div>
-      <div class="pp-row"><label>X</label><input type="number" id="ppX" value="${n.x}"><label style="flex:0 0 20px;text-align:right">Y</label><input type="number" id="ppY" value="${n.y}"></div>
+      <div class="pp-row"><label>X</label><input type="number" id="ppX" value="${dispX}"><label style="flex:0 0 20px;text-align:right">Y</label><input type="number" id="ppY" value="${dispY}"></div>
       <div class="pp-row"><label>W</label><input type="number" id="ppW" value="${n.w}"><label style="flex:0 0 20px;text-align:right">H</label><input type="number" id="ppH" value="${n.h}"></div>
       <div class="pp-row"><label>锁定</label><input type="checkbox" id="ppLock" ${n.locked ? 'checked' : ''}></div>
       <div class="pp-row"><label>隐藏</label><input type="checkbox" id="ppHide" ${n.hidden ? 'checked' : ''}></div>
@@ -418,14 +492,19 @@ Object.assign(Panels, {
       if (v && wouldCycle(n.id, v)) { toast('不能挂接到自身或其后代'); el.value = n.parent || ''; return; }
       if (v) n.parent = v; else delete n.parent;
       Panels.renderHierarchy();
+      Panels.renderProps();
     });
     bind('ppX', el => {
-      const dx = (+el.value | 0) - n.x;
+      const p = n.parent ? findNode(n.parent) : null;
+      const target = (+el.value | 0) + (p ? p.x : 0);
+      const dx = target - n.x;
       n.x += dx;
       descendantIdsOf(n.id).forEach(id => { const c = findNode(id); if (c) c.x += dx; });   // 后代跟随
     });
     bind('ppY', el => {
-      const dy = (+el.value | 0) - n.y;
+      const p = n.parent ? findNode(n.parent) : null;
+      const target = (+el.value | 0) + (p ? p.y : 0);
+      const dy = target - n.y;
       n.y += dy;
       descendantIdsOf(n.id).forEach(id => { const c = findNode(id); if (c) c.y += dy; });
     });
@@ -449,18 +528,46 @@ Object.assign(Panels, {
         markDirty();
         App.refreshCanvasOnly();
         this.refreshCurrentThumb();
-        if (key === 'action' || (key === 'items' && (n.type === 'navbar' || n.type === 'tabs')) || (key === 'slots' && n.type === 'skillbar')) this.renderProps();
+        if (key === 'action' || (key === 'items' && (n.type === 'navbar' || n.type === 'tabs')) || (key === 'mode' && n.type === 'particle')) this.renderProps();
       });
     });
+    body.querySelectorAll('input[type="range"][data-prop]').forEach(el => {
+      const out = el.parentElement.querySelector('.pp-range-val');
+      el.addEventListener('input', () => { if (out) out.textContent = el.value + '%'; });
+    });
+    // 分段滑块：默认播放动作等单选切换
+    body.querySelectorAll('[data-seg]').forEach(segEl => {
+      const key = segEl.dataset.seg;
+      const input = body.querySelector(`[data-prop="${key}"]`);
+      const items = Array.from(segEl.querySelectorAll('[data-seg-value]'));
+      const selectSeg = v => {
+        if (!v || segEl.dataset.value === v) return;
+        segEl.dataset.value = v;
+        const idx = Math.max(0, items.findIndex(it => it.dataset.segValue === v));
+        segEl.style.setProperty('--i', idx);
+        items.forEach(it => it.classList.toggle('active', it.dataset.segValue === v));
+        if (input) { input.value = v; input.dispatchEvent(new Event('change', { bubbles: true })); }
+      };
+      items.forEach(it => it.addEventListener('click', () => selectSeg(it.dataset.segValue)));
+    });
 
-    // 技能栏：每个格子绑定一个技能管理里的技能
-    body.querySelectorAll('[data-skill-slot]').forEach(el => {
+    // 技能栏：每个技能的图标/冷却时间/脚本
+    body.querySelectorAll('[data-skill-field]').forEach(el => {
       el.addEventListener('change', () => {
         pushUndo();
-        const idx = +el.dataset.skillSlot;
-        const arr = Array.isArray(n.props.skills) ? n.props.skills.slice() : [];
-        while (arr.length < idx + 1) arr.push('');
-        arr[idx] = el.value;
+        const idx = +el.dataset.skillIndex;
+        const field = el.dataset.skillField;
+        const arr = resolveSkillbarSlots(n.props, State.project.skills || []).map(s => Object.assign({}, s));
+        const cur = arr[idx];
+        if (!cur) return;
+        if (field === 'cooldown') {
+          let v = parseFloat(el.value);
+          if (!isFinite(v) || v < 0) v = 0;
+          cur.cooldown = v;
+          el.value = v;
+        } else {
+          cur[field] = el.value;
+        }
         n.props.skills = arr;
         markDirty();
         App.refreshCanvasOnly();

@@ -8,7 +8,8 @@ Object.assign(Preview, {
   /** 行为脚本 DOM 兼容层：ctx.el.style 写操作映射到 PIXI 容器属性 */
   makeElAdapter(v, node) {
     // 嵌套场景图：视图坐标相对父容器，脚本写的是绝对坐标，记录初始偏移换算
-    const offX = v.x - node.x, offY = v.y - node.y;
+    if (v.__elOffX == null) { v.__elOffX = v.x - node.x; v.__elOffY = v.y - node.y; }
+    const offX = v.__elOffX, offY = v.__elOffY;
     // 变换原点移到中心（等效 CSS transform 默认 origin center）
     v.pivot.set(node.w / 2, node.h / 2);
     v.x = node.x + offX + node.w / 2;
@@ -44,7 +45,44 @@ Object.assign(Preview, {
       },
       get(t, key) { return t[key] != null ? t[key] : ''; },
     });
-    return { style };
+    return {
+      style,
+      setAction(name) { if (v && typeof v.__setAction === 'function') v.__setAction(name); },
+      getAction() { return v && typeof v.__getAction === 'function' ? v.__getAction() : 'idle'; },
+    };
+  },
+
+  /** 释放技能栏第 index 格：冷却中不重复触发；点击后立即进入冷却并执行绑定脚本 */
+  castSkillbarSlot(v, node, scene, layer, index) {
+    const sb = v && v.__skillbar;
+    if (!sb || index < 0 || index >= sb.slots.length) return false;
+    const slot = sb.slots[index];
+    const st = sb.state[index];
+    const now = performance.now();
+    if (st.end > now) {
+      toast('技能冷却中 ' + Math.ceil((st.end - now) / 1000) + ' 秒', 1200);
+      return false;
+    }
+    const cd = Math.max(0, Number(slot.cooldown) || 0);
+    if (cd > 0) {
+      st.total = cd;
+      st.end = now + cd * 1000;
+      sb.update(now);
+      if (!sb._timer) {
+        sb._timer = setInterval(() => {
+          if (!v || v.destroyed) { clearInterval(sb._timer); sb._timer = null; return; }
+          if (!sb.update()) { clearInterval(sb._timer); sb._timer = null; }
+        }, 50);
+        if (layer && Array.isArray(layer.timers)) layer.timers.push(sb._timer);
+      }
+    }
+    if (slot.script) {
+      const script = (State.project.scripts || []).find(s => s.id === slot.script);
+      if (script) this.runNodeScript(node, script, scene, layer);
+      else toast('技能脚本不存在', 1600);
+    }
+    toast('使用技能 ' + (index + 1), 1400);
+    return true;
   },
 
   /** DOM 输入框随缩放同步定位（叠加在 PIXI 画布上方） */
@@ -309,9 +347,7 @@ Object.assign(Preview, {
           const lp = v.toLocal(e.global);
           const i = sb.hit.findIndex(it => lp.x >= it.x && lp.x <= it.x + it.w && lp.y >= it.y && lp.y <= it.y + it.h);
           if (i < 0) return;
-          const sk = sb.skills[i];
-          if (sk) toast('使用技能：' + sk.name + (sk.cost ? '（消耗 ' + sk.cost + '）' : ''), 2000);
-          else toast('技能栏 第 ' + (i + 1) + ' 格', 1600);
+          this.castSkillbarSlot(v, node, scene, layer, i);
         });
       }
 
@@ -452,7 +488,8 @@ Object.assign(Preview, {
         const J = v.__joystick;
         v.eventMode = 'static';
         v.cursor = 'pointer';
-        v.hitArea = new PIXI.Circle(node.w / 2, node.h / 2, Math.max(1, Math.min(node.w, node.h) / 2));
+        const js = Math.max(.5, Math.min(1, (node.props.scale != null && +node.props.scale > 0 ? +node.props.scale : 100) / 100));
+        v.hitArea = new PIXI.Circle(node.w / 2, node.h / 2, Math.max(1, Math.min(node.w, node.h) / 2 * js));
         v.on('pointerdown', e => {
           const move = ev => {
             if (v.destroyed || !v.__joystick) return;
@@ -478,6 +515,10 @@ Object.assign(Preview, {
         const rv = roleNode ? PixiRender.getView(root, roleNode.id) : null;
         if (rv) {
           let last = performance.now();
+          let moving = false;
+          const bindAct = node.props.bindAction || 'walk';
+          const defAct = roleNode.props.defaultAction === 'walk' || roleNode.props.defaultAction === 'attack'
+            ? roleNode.props.defaultAction : 'idle';
           const mv = setInterval(() => {
             if (v.destroyed || rv.destroyed) { clearInterval(mv); return; }
             const now = performance.now();
@@ -486,7 +527,11 @@ Object.assign(Preview, {
             if (rv.__setFlipX && node.props.flipFollow !== false && Math.abs(J.value.x) > 0.05) {
               rv.__setFlipX(J.value.x < 0);
             }
-            if (!J.value.x && !J.value.y) return;
+            if (!J.value.x && !J.value.y) {
+              if (moving) { moving = false; if (rv.__setAction) rv.__setAction(defAct); }
+              return;
+            }
+            if (!moving) { moving = true; if (rv.__setAction) rv.__setAction(bindAct); }
             rv.x += J.value.x * 180 * dt;
             rv.y += J.value.y * 180 * dt;
           }, 16);

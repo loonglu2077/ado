@@ -104,23 +104,25 @@ Object.assign(Preview, {
       const v = PixiRender.getView(root, n.id);
       if (!v || !v.__setText) return;
       const baseY = v.y;   // 嵌套后视图坐标为相对父容器的基准值
+      const durMs = Math.max(100, Math.min(60000, (Number(n.props.duration) || 1.2) * 1000));
+      let cycleTimer = null;
       const cycle = () => {
         if (v.destroyed) return;
-        v.__setText('-' + (80 + Math.floor(Math.random() * 120)));
         v.y = baseY;
         v.alpha = 1;
         const t0 = performance.now();
         const anim = setInterval(() => {
           if (v.destroyed) return clearInterval(anim);
-          const t = (performance.now() - t0) / 1200;
+          const t = (performance.now() - t0) / durMs;
           if (t >= 1) { v.y = baseY - 50; v.alpha = 0; clearInterval(anim); return; }
           v.y = baseY - 50 * (1 - Math.pow(1 - t, 3));   // ease-out
           v.alpha = 1 - t;
         }, 16);
         layer.timers.push(anim);
+        cycleTimer = setTimeout(cycle, durMs + 300);
+        layer.timers.push(cycleTimer);
       };
       cycle();
-      layer.timers.push(setInterval(cycle, 1500));
     });
 
     // 刚体物理模拟（Unity 规则：重力/阻力/运动学/冻结约束 + 与碰撞体交互）

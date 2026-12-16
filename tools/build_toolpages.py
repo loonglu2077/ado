@@ -133,7 +133,8 @@ def do_check(verbose: bool = True) -> int:
         print("源目录里没有任何 .html")
         return 1
 
-    for tid in sources:
+    # 从后往前替换：前面块长度变化不会让后面块的匹配偏移失效
+    for tid in sorted(sources, key=lambda t: blocks[t][0].start(), reverse=True):
         path = SRC_DIR / (tid + ".html")
         raw = path.read_bytes()
         if raw.count(b"\r\n"):
@@ -203,10 +204,11 @@ def do_build() -> int:
             print("  " + t)
         return 1
 
-    # 先在内存里把所有块替换完，再一次性写回：中途失败不会留下半成品
+    # 先在内存里把所有块替换完，再一次性写回：中途失败不会留下半成品。
+    # 从后往前替换：前面块长度变化不会让后面块的匹配偏移失效。
     replaced = 0
     result = text
-    for tid in sources:
+    for tid in sorted(sources, key=lambda t: blocks[t][0].start(), reverse=True):
         path = SRC_DIR / (tid + ".html")
         raw = path.read_bytes()
         if raw.count(b"\r\n"):

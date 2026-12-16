@@ -15,7 +15,8 @@ const WIDGET_DEFS = {
   nineslice:  { label: '九宫格', en: 'NineSlice',   cat: 'base', w: 160, h: 120, props: { src: '', border: 2 } },
   sprite:     { label: '动画',   en: 'Sprite',      cat: 'base', w: 120, h: 120, props: { src: '', cols: 4, rows: 1, frames: 4, fps: 8, autoplay: true, scale: 1, flipX: false, faction: 'neutral', script: '' } },
   spritesheet:{ label: '雪碧图', en: 'SpriteSheet', cat: 'base', w: 120, h: 120, props: { src: '', cols: 4, rows: 1, frames: 4, frame: 0, autoplay: true, fps: 8, fit: 'contain', scale: 1, flipX: false } },
-  particle:   { label: '粒子',   en: 'Particle',    cat: 'base', w: 200, h: 200, props: { src: '', mode: 'fountain', count: 30, size: 6, speed: 1, color: '#ffd76a' } },
+  particle:   { label: '粒子',   en: 'Particle',    cat: 'base', w: 200, h: 200, props: { src: '', mode: 'fountain', trigger: 'loop', angle: 270, spread: 45, count: 30, size: 6, speed: 1, color: '#ffd76a' } },
+  particletrail: { label: '粒子拖尾', en: 'ParticleTrail', cat: 'base', w: 120, h: 120, props: { src: '', color: '#ffd76a', size: 8, life: .45, spacing: 6, count: 80 } },
   button:     { label: '按钮',   en: 'Button',      cat: 'base', w: 96,  h: 32, props: { text: '按钮', color: '#ffffff', bg: '#2e6bd6', size: 14, action: 'none', gotoScene: '', toastText: '', script: '' } },
 
   /* ---------- 控件 ---------- */
@@ -27,7 +28,7 @@ const WIDGET_DEFS = {
   tabs:       { label: '页签',   en: 'Tabs',        cat: 'control', w: 240, h: 34, props: { items: '页签1,页签2,页签3', active: 0, tabLinks: {} } },
   input:      { label: '输入框', en: 'Input',       cat: 'control', w: 180, h: 34, props: { placeholder: '请输入内容' } },
   navbar:     { label: '导航栏', en: 'Navbar',      cat: 'control', w: 390, h: 52, props: { items: '首页,背包,商城,设置', active: 0, navLinks: {}, top: false } },
-  infodialog: { label: '信息提示框', en: 'InfoDialog', cat: 'control', w: 200, h: 70, props: { text: '提示内容' } },
+  infodialog: { label: '信息面板', en: 'InfoDialog', cat: 'control', w: 200, h: 70, props: { text: '提示内容' } },
   checkbox:   { label: '复选框', en: 'Checkbox',    cat: 'control', w: 64,  h: 24, props: { text: '选项', checked: true } },
   slider:     { label: '滑动条', en: 'Slider',      cat: 'control', w: 180, h: 20, props: { value: 50 } },
   backbutton: { label: '返回按钮', en: 'BackButton', cat: 'base', x: 24, y: 24, w: 24, h: 24, props: { text: '←', color: '#ffffff', bg: '#2b3245', size: 14, radius: 4, bindNode: '' } },
@@ -38,19 +39,30 @@ const WIDGET_DEFS = {
   prefab:       { label: '预制体', en: 'Prefab',         cat: '_hidden', w: 100, h: 100, props: { ref: '', faction: 'neutral', script: '' } },
   bag:        { label: '背包',   en: 'BagGrid',    cat: 'game', w: 320, h: 280, props: { cols: 8, rows: 8, count: 14, table: '' } },
   healthbar:    { label: '血条',     en: 'HealthBar',      cat: 'game', w: 100, h: 8,  props: { value: 70 } },
-  player:       { label: '换装角色', en: 'PaperDoll',      cat: 'game', w: 60,  h: 80, props: { src: '', cols: 4, rows: 1, frames: 4, fps: 8, autoplay: true, scale: 1, flipX: false, faction: 'neutral', script: '' } },
+  player:       { label: '换装角色', en: 'PaperDoll',      cat: 'game', w: 60,  h: 80, props: {
+    defaultAction: 'idle',
+    idleSrc: '', idleCols: 4, idleRows: 1, idleFrames: 4, idleFps: 8,
+    walkSrc: '', walkCols: 4, walkRows: 1, walkFrames: 4, walkFps: 8,
+    attackSrc: '', attackCols: 4, attackRows: 1, attackFrames: 4, attackFps: 8,
+    autoplay: true, scale: 1, flipX: false, faction: 'neutral', script: '' } },
   avatar:       { label: '头像栏',   en: 'AvatarBar',      cat: 'game', w: 200, h: 52, props: { level: 1, exp: 70, name: '玩家', src: '' } },
   currency:     { label: '货币胶囊', en: 'CurrencyBar',    cat: 'game', w: 72,  h: 20, props: { amount: 3000, kind: 'gold' } },
-  skillbar:     { label: '技能栏',   en: 'SkillBar',       cat: 'game', w: 44,  h: 220, props: { slots: 5, layout: 'auto', gap: 6, iconSize: 0, showKey: true, cooldown: true, bgColor: '#16181f', borderColor: '#3a3f52', skills: [] } },
+  skillbar:     { label: '技能栏',   en: 'SkillBar',       cat: 'game', w: 44,  h: 220, props: { layout: 'col', gap: 6, iconSize: 0, showKey: true, bgColor: '#16181f', borderColor: '#3a3f52', skills: [
+    { icon: '🗡️', cooldown: 3, script: '' },
+    { icon: '🔥', cooldown: 4, script: '' },
+    { icon: '❄️', cooldown: 5, script: '' },
+    { icon: '⚡', cooldown: 6, script: '' },
+    { icon: '🛡️', cooldown: 8, script: '' },
+  ] } },
   minimap:      { label: '小地图',   en: 'MiniMap',        cat: 'game', w: 150, h: 130, props: { title: '', bindRole: '' } },
-  combatpopup:  { label: '位图飘字', en: 'CombatPopup',    cat: 'game', w: 90,  h: 30, props: { text: '-128' } },
+  combatpopup:  { label: '位图飘字', en: 'CombatPopup',    cat: 'game', w: 90,  h: 30, props: { text: '-128', color: '#ff5340', size: 13, font: '', stroke: false, shadow: true, duration: 1.2 } },
   supplybar:    { label: '补给格子', en: 'SupplyBar',      cat: 'game', w: 28,  h: 28,  props: { src: '', count: 1 } },
   rigidbody:  { label: '刚体',   en: 'Rigidbody',   cat: 'game', w: 80,  h: 80, props: { mass: 1, drag: 0, angularDrag: 0.05, useGravity: true, isKinematic: false, interpolate: 'none', collision: 'discrete', freezePX: false, freezePY: false, freezePZ: false, freezeRX: false, freezeRY: false, freezeRZ: false } },
   collider:   { label: '角色碰撞', en: 'Collider',    cat: 'game', w: 80,  h: 120, props: { isTrigger: false, material: '', centerX: 0, centerY: 0, centerZ: 0, sizeX: 1, sizeY: 1, sizeZ: 1 } },
   capsule:    { label: '胶囊碰撞体', en: 'CapsuleCollider', cat: 'game', w: 80, h: 160, props: { isTrigger: false, material: '', centerX: 0, centerY: 0, centerZ: 0, radius: 0.5, height: 2, direction: 'y' } },
   svgpath:    { label: '路径动画', en: 'SVGPath',    cat: 'game', w: 200, h: 200, props: { path: 'M 20 100 C 60 20 140 180 180 100', src: '', duration: 3, loop: true, showPath: true, size: 14, color: '#ffd76a' } },
   chatbox:    { label: '聊天框', en: 'ChatBox',     cat: 'game', w: 370, h: 180, props: { tabs: '综合,世界,队伍,公会', size: 14, opacity: 0.8 } },
-  joystick:   { label: '虚拟摇杆', en: 'Joystick',  cat: 'game', w: 140, h: 140, props: { color: '#dbe9ff', opacity: 0.85, deadZone: 0.12, bindRole: '', flipFollow: true } },
+  joystick:   { label: '虚拟摇杆', en: 'Joystick',  cat: 'game', w: 140, h: 140, props: { color: '#dbe9ff', opacity: 0.85, deadZone: 0.12, scale: 100, bindRole: '', bindAction: 'walk', flipFollow: true } },
   talenttree: { label: '流派天赋树', en: 'TalentTree', cat: 'game', w: 330, h: 360, props: { title: '流派天赋树', points: 5, unlocked: [] } },
 };
 
@@ -85,7 +97,7 @@ function defaultProject() {
   /* ---- 主界面（复刻截图布局，层级：上=底层 下=顶层）---- */
   const mainNodes = [
     Object.assign(mkNode('tilemap', 'tilemap1', 2, 2, 386, 864), { locked: true }),
-    mkNode('skillbar', 'skillbar1', 336, 470, 44, 330, { slots: 7 }),
+    mkNode('skillbar', 'skillbar1', 336, 470, 44, 330),
     mkNode('player', '玩家', 165, 430, 60, 80),
     mkNode('image', 'image2', 90, 90, 190, 180, { src: '', fit: 'contain' }),
     mkNode('image', 'image1', 250, 60, 130, 140, { src: '', fit: 'contain' }),

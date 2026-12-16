@@ -477,6 +477,42 @@ input, select { font-family: inherit; color: var(--text); }
   margin-bottom: 9px; gap: 8px;
 }
 .pp-row label { flex: 0 0 62px; color: var(--text-dim); font-size: 12.5px; }
+.pp-seg {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  height: 30px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-elev);
+  box-sizing: border-box;
+  overflow: hidden;
+}
+.pp-seg-thumb {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  left: calc(2px + (100% - 4px) * var(--i, 0) / 3);
+  width: calc((100% - 4px) / 3);
+  border-radius: 4px;
+  background: var(--accent);
+  transition: left .22s cubic-bezier(.4, 0, .2, 1);
+  pointer-events: none;
+}
+.pp-seg-item {
+  position: relative;
+  z-index: 1;
+  flex: 1 1 0;
+  min-width: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-dim);
+  font-size: 12.5px;
+  cursor: pointer;
+  transition: color .2s;
+}
+.pp-seg-item.active { color: #fff; font-weight: 600; }
 .pp-row.pp-pair label { flex: 0 0 62px; }
 .pp-pair .pp-cell { flex: 1 1 0; min-width: 0; display: flex; }
 .pp-pair .pp-cell > input[type=text],
@@ -496,6 +532,15 @@ input, select { font-family: inherit; color: var(--text); }
 .pp-row input[type=color] { width: 40px; height: 28px; padding: 1px; background: var(--bg-elev); border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
 .pp-row input[type=range] { flex: 1; accent-color: var(--accent); }
 .pp-hint { color: var(--text-faint); font-size: 12px; line-height: 1.7; margin: 12px 0; }
+.pp-skill-card {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 10px 10px 2px;
+  margin-bottom: 10px;
+  background: rgba(255, 255, 255, .025);
+}
+.pp-skill-title { font-size: 12.5px; font-weight: 600; color: var(--text); margin-bottom: 8px; }
+.pp-skill-card .pp-row { margin-bottom: 8px; }
 .pp-sub { border-top: 1px solid var(--border-soft); margin-top: 12px; padding-top: 10px; }
 .pp-btn-row { display: flex; gap: 8px; margin-top: 10px; }
 .pp-btn-row .tb-btn { flex: 1; }

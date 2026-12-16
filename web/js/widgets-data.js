@@ -55,3 +55,37 @@ const WIDGET_DEMO = {
     { ch: '提示', text: '你已进入可自由交战区域。' },
   ],
 };
+
+/* ================= 技能栏配置（IDE 预览与导出运行时共用） ================= */
+const SKILLBAR_SLOT_COUNT = 5;
+const SKILLBAR_DEFAULT_SKILLS = [
+  { icon: '🗡️', cooldown: 3, script: '' },
+  { icon: '🔥', cooldown: 4, script: '' },
+  { icon: '❄️', cooldown: 5, script: '' },
+  { icon: '⚡', cooldown: 6, script: '' },
+  { icon: '🛡️', cooldown: 8, script: '' },
+];
+
+/** 解析固定 5 个技能槽；兼容旧数据：字符串技能 ID 读取技能管理里的图标/冷却 */
+function resolveSkillbarSlots(p, projectSkills) {
+  const raw = p && Array.isArray(p.skills) ? p.skills : [];
+  const list = projectSkills || [];
+  return SKILLBAR_DEFAULT_SKILLS.map((def, i) => {
+    const it = raw[i];
+    let icon = def.icon, cooldown = def.cooldown, script = '';
+    if (it && typeof it === 'object') {
+      if (it.icon) icon = it.icon;
+      if (it.cooldown != null && it.cooldown !== '') cooldown = +it.cooldown;
+      if (it.script) script = it.script;
+    } else if (typeof it === 'string' && it) {
+      const sk = list.find(s => s.id === it);
+      if (sk) {
+        if (sk.icon) icon = sk.icon;
+        if (sk.cooldown != null && sk.cooldown !== '') cooldown = +sk.cooldown;
+        if (sk.script) script = sk.script;
+      }
+    }
+    if (!isFinite(cooldown) || cooldown < 0) cooldown = 0;
+    return { icon, cooldown, script };
+  });
+}

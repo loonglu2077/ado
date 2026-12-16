@@ -7,6 +7,26 @@
 const PixiRender = (function () {
   const FONT = 'system-ui, "Segoe UI", "Microsoft YaHei", sans-serif';
 
+  /** 货币等大数显示：自动按 w / e / we 单位转化，保留一位小数 */
+  function formatLargeNumber(v) {
+    if (typeof v === 'string') {
+      const s = v.trim();
+      if (s === '' || !/^-?\d+(\.\d+)?$/.test(s)) return v;
+    }
+    const n = Number(v);
+    if (!isFinite(n)) return String(v);
+    const abs = Math.abs(n);
+    const units = [[1e12, 'we'], [1e8, 'e'], [1e4, 'w']];
+    for (const [unit, suffix] of units) {
+      if (abs >= unit) {
+        const scaled = n / unit;
+        const text = (Math.round(scaled * 10) / 10).toFixed(1).replace(/\.0$/, '');
+        return text + suffix;
+      }
+    }
+    return String(n);
+  }
+
   /* ---------- 背包 / 横向列表演示数据（共用 WIDGET_DEMO，见 widgets-data.js） ---------- */
   const BAG_NAMES = WIDGET_DEMO.bagNames, BAG_ICONS = WIDGET_DEMO.bagIcons, BAG_QCOLOR = WIDGET_DEMO.bagQColor;
   const HL_NAMES = WIDGET_DEMO.hlNames, HL_ICONS = WIDGET_DEMO.hlIcons;
@@ -151,6 +171,9 @@ const PixiRender = (function () {
 
   /** 重建节点内容（尺寸 / 属性变化时）；嵌套的子节点视图不销毁，重建后保持在内容之上 */
   function rebuildNodeView(view, node) {
+    if (typeof view.__beforeRebuild === 'function') {
+      try { view.__beforeRebuild(); } catch (e) { /* 忽略清理异常 */ }
+    }
     const kids = view.children.filter(c => c.__nodeId);
     view.children.slice().forEach(c => {
       if (c.__nodeId) return;
@@ -520,6 +543,9 @@ const PixiRender = (function () {
         const size = Math.max(1, +p.size || 6);
         const speed = Math.max(.1, +p.speed || 1);
         const mode = p.mode || 'fountain';
+        const trigger = ['loop', 'once', 'click'].includes(p.trigger) ? p.trigger : 'loop';
+        const angle = (isFinite(+p.angle) ? +p.angle : 270) * Math.PI / 180;
+        const spread = Math.max(0, Math.min(360, isFinite(+p.spread) ? +p.spread : 45)) * Math.PI / 180;
         if (!runMode) {
           const g = new PIXI.Graphics();
           dashedRect(g, 0, 0, w, h, 1, 0xffd76a, .4, 4, 3);
@@ -540,7 +566,7 @@ const PixiRender = (function () {
         };
         useTex(tex => {
           if (view.destroyed) return;
-          const pc = new PIXI.ParticleContainer({ dynamicProperties: { position: true, color: true } });
+          const pc = new PIXI.ParticleContainer({ dynamicProperties: { position: true, rotation: true, vertex: true, color: true } });
           // 粒子限制在节点范围内（飞出边界裁掉）
           const m = new PIXI.Graphics();
           m.rect(0, 0, w, h).fill(0xffffff);
@@ -549,45 +575,256 @@ const PixiRender = (function () {
           view.addChild(pc);
           const rnd = (a, b) => a + Math.random() * (b - a);
           const sc = size / Math.max(tex.width, 1);
-          const reset = pt => {
+          const cx = w / 2, cy = h / 2;
+          const isOneShot = trigger !== 'loop';
+          const spawn = pt => {
             pt.__life = 0;
-            if (mode === 'snow') {                       // 飘落：顶部随机生成，正弦摆动下落
-              pt.x = rnd(0, w); pt.y = -size;
-              pt.__vx = 0; pt.__vy = rnd(30, 80) * speed;
-              pt.__max = (h + size * 2) / pt.__vy;
-              pt.__seed = rnd(0, Math.PI * 2);
-            } else if (mode === 'burst') {               // 爆发：中心向四周循环喷射
-              pt.x = w / 2; pt.y = h / 2;
-              const a = rnd(0, Math.PI * 2), v = rnd(40, 160) * speed;
-              pt.__vx = Math.cos(a) * v; pt.__vy = Math.sin(a) * v;
-              pt.__max = rnd(.6, 1.2);
-            } else {                                     // 喷泉：底部中央上喷，重力回落
-              pt.x = w / 2 + rnd(-w * .06, w * .06); pt.y = h;
-              pt.__vx = rnd(-40, 40) * speed; pt.__vy = -rnd(180, 300) * speed;
-              pt.__max = rnd(1, 1.8);
+            pt.__alive = true;
+            pt.__seed = rnd(0, Math.PI * 2);
+            pt.__vx = 0; pt.__vy = 0; pt.__max = 1;
+            pt.rotation = 0;
+            pt.scaleX = pt.scaleY = sc;
+            switch (mode) {
+              case 'snow':                                  // 飘落：顶部随机生成，正弦摆动下落
+                pt.x = rnd(0, w); pt.y = -size;
+                pt.__vx = 0; pt.__vy = rnd(30, 80) * speed;
+                pt.__max = (h + size * 2) / pt.__vy;
+                break;
+              case 'burst':                                 // 爆发：中心向四周循环喷射
+                pt.x = cx; pt.y = cy;
+                { const a = rnd(0, Math.PI * 2), v = rnd(40, 160) * speed;
+                  pt.__vx = Math.cos(a) * v; pt.__vy = Math.sin(a) * v;
+                  pt.__max = rnd(.6, 1.2); }
+                break;
+              case 'explode':                               // 爆炸：中心一次性/循环向外冲击
+                pt.x = cx; pt.y = cy;
+                { const a = rnd(0, Math.PI * 2), v = rnd(70, 220) * speed;
+                  pt.__vx = Math.cos(a) * v; pt.__vy = Math.sin(a) * v;
+                  pt.__max = rnd(.5, 1); }
+                break;
+              case 'flame':                                 // 火焰：底部向上飘，左右摆动
+                pt.x = cx + rnd(-w * .18, w * .18); pt.y = h;
+                pt.__vx = rnd(-25, 25) * speed; pt.__vy = -rnd(90, 220) * speed;
+                pt.__max = rnd(.5, 1.1);
+                break;
+              case 'smoke':                                 // 烟雾：底部缓慢上升并扩散
+                pt.x = cx + rnd(-w * .25, w * .25); pt.y = h - rnd(0, h * .1);
+                pt.__vx = rnd(-15, 15) * speed; pt.__vy = -rnd(25, 60) * speed;
+                pt.__max = rnd(1.5, 3);
+                break;
+              case 'rain':                                  // 下雨：顶部斜向下落
+                pt.x = rnd(0, w); pt.y = -size;
+                pt.__vx = rnd(-10, 10) * speed; pt.__vy = rnd(180, 320) * speed;
+                pt.__max = (h + size * 2) / pt.__vy;
+                break;
+              case 'meteor':                                // 流星：斜向划过
+                pt.x = rnd(-w * .25, w * .35); pt.y = rnd(-h * .2, h * .35);
+                { const dir = .6, v = rnd(180, 320) * speed;
+                  pt.__vx = Math.cos(dir) * v; pt.__vy = Math.sin(dir) * v;
+                  pt.__max = rnd(.9, 1.6); }
+                break;
+              case 'ring':                                  // 环形扩散：从中心向四周扩散
+                pt.x = cx; pt.y = cy;
+                { const a = rnd(0, Math.PI * 2), v = rnd(80, 180) * speed;
+                  pt.__vx = Math.cos(a) * v; pt.__vy = Math.sin(a) * v;
+                  pt.__max = rnd(.7, 1.2); }
+                break;
+              case 'converge': {                            // 汇聚：从四周向中心聚拢
+                const a = rnd(0, Math.PI * 2), R = Math.max(w, h) * .75, v = rnd(60, 150) * speed;
+                pt.x = cx + Math.cos(a) * R; pt.y = cy + Math.sin(a) * R;
+                pt.__vx = -Math.cos(a) * v; pt.__vy = -Math.sin(a) * v;
+                pt.__max = R / v;
+                break;
+              }
+              case 'vortex':                                // 漩涡：绕中心旋转并向内收
+                pt.__ang = rnd(0, Math.PI * 2);
+                pt.__rad = rnd(Math.min(w, h) * .15, Math.min(w, h) * .55);
+                pt.__av = rnd(1.5, 3) * speed * (Math.random() < .5 ? 1 : -1);
+                pt.__max = rnd(1.8, 3.2);
+                pt.__vr = -pt.__rad / pt.__max;
+                pt.x = cx + Math.cos(pt.__ang) * pt.__rad;
+                pt.y = cy + Math.sin(pt.__ang) * pt.__rad;
+                break;
+              case 'orbit':                                 // 环绕：固定半径绕中心旋转
+                pt.__ang = rnd(0, Math.PI * 2);
+                pt.__rad = rnd(Math.min(w, h) * .25, Math.min(w, h) * .48);
+                pt.__av = rnd(.8, 1.8) * speed * (Math.random() < .5 ? 1 : -1);
+                pt.__max = rnd(2.4, 4);
+                pt.x = cx + Math.cos(pt.__ang) * pt.__rad;
+                pt.y = cy + Math.sin(pt.__ang) * pt.__rad;
+                break;
+              case 'sparkle':                               // 星光闪烁：区域内随机出现并闪烁
+                pt.x = rnd(0, w); pt.y = rnd(0, h);
+                pt.__max = rnd(.6, 1.6);
+                break;
+              case 'stream':                                // 定向喷射：按角度和扩散角从底部喷出
+                pt.x = cx + rnd(-w * .05, w * .05); pt.y = h;
+                { const a = angle + rnd(-spread / 2, spread / 2), v = rnd(120, 260) * speed;
+                  pt.__vx = Math.cos(a) * v; pt.__vy = Math.sin(a) * v;
+                  pt.__max = rnd(.8, 1.6); }
+                break;
+              default:                                      // 喷泉：底部中央上喷，重力回落
+                pt.x = cx + rnd(-w * .06, w * .06); pt.y = h;
+                pt.__vx = rnd(-40, 40) * speed; pt.__vy = -rnd(180, 300) * speed;
+                pt.__max = rnd(1, 1.8);
             }
           };
           const parts = [];
           for (let i = 0; i < count; i++) {
             const pt = new PIXI.Particle({ texture: tex, anchorX: .5, anchorY: .5, scaleX: sc, scaleY: sc, tint: p.color || '#ffd76a' });
-            reset(pt);
-            pt.__life = rnd(0, pt.__max);                // 随机相位，避免同生同灭
+            spawn(pt);
+            if (trigger === 'click') { pt.__alive = false; pt.alpha = 0; }
+            else if (trigger === 'once') pt.__life = 0;
+            else pt.__life = (mode === 'explode' || mode === 'burst') ? 0 : rnd(0, pt.__max);
             pc.addParticle(pt);
             parts.push(pt);
+          }
+          const launch = () => {
+            for (const pt of parts) { spawn(pt); pt.__life = 0; }
+          };
+          if (trigger === 'click' && runMode) {
+            view.eventMode = 'static';
+            view.hitArea = new PIXI.Rectangle(0, 0, w, h);
+            view.cursor = 'pointer';
+            view.on('pointertap', launch);
           }
           addTicker(view, tk => {
             const dt = Math.min(.1, tk.deltaMS / 1000);
             for (const pt of parts) {
+              if (!pt.__alive) continue;
               pt.__life += dt;
-              if (pt.__life >= pt.__max) reset(pt);
+              if (pt.__life >= pt.__max) {
+                if (isOneShot) { pt.__alive = false; pt.alpha = 0; continue; }
+                spawn(pt);
+              }
               if (mode === 'fountain') pt.__vy += 260 * speed * dt;
-              if (mode === 'snow') pt.x += Math.sin(pt.__life * 2 + pt.__seed) * 14 * dt;
-              pt.x += pt.__vx * dt;
-              pt.y += pt.__vy * dt;
+              else if (mode === 'explode') { pt.__vx *= .985; pt.__vy *= .985; pt.__vy += 60 * speed * dt; }
+              else if (mode === 'burst') { pt.__vx *= .985; pt.__vy *= .985; }
+              else if (mode === 'snow') pt.x += Math.sin(pt.__life * 2 + pt.__seed) * 14 * dt;
+              else if (mode === 'flame') pt.x += Math.sin(pt.__life * 9 + pt.__seed) * 18 * dt;
+              else if (mode === 'smoke') pt.x += Math.sin(pt.__life * 1.6 + pt.__seed) * 10 * dt;
+              else if (mode === 'rain') pt.x += Math.sin(pt.__life * .5 + pt.__seed) * 4 * dt;
+              if (mode === 'vortex' || mode === 'orbit') {
+                pt.__ang += pt.__av * dt;
+                if (mode === 'vortex') pt.__rad += pt.__vr * dt;
+                pt.x = cx + Math.cos(pt.__ang) * pt.__rad;
+                pt.y = cy + Math.sin(pt.__ang) * pt.__rad;
+              } else {
+                pt.x += pt.__vx * dt;
+                pt.y += pt.__vy * dt;
+              }
               const t = pt.__life / pt.__max;
-              pt.alpha = mode === 'snow' ? Math.min(1, (1 - t) * 5) : 1 - t;
+              let alpha = 1 - t, scale = sc;
+              if (mode === 'snow') alpha = Math.min(1, (1 - t) * 5);
+              else if (mode === 'smoke') { alpha = (1 - t) * .75; scale = sc * (.6 + 1.4 * t); }
+              else if (mode === 'flame') { alpha = Math.pow(1 - t, 1.4); scale = sc * (1 - .55 * t); }
+              else if (mode === 'sparkle') {
+                const tw = Math.abs(Math.sin(pt.__life * 4 + pt.__seed));
+                alpha = tw * Math.min(1, (1 - t) * 5);
+                scale = sc * (.45 + .55 * tw);
+              }
+              else if (mode === 'explode' || mode === 'ring' || mode === 'converge') scale = sc * (1 - .35 * t);
+              else if (mode === 'meteor' || mode === 'vortex' || mode === 'orbit') alpha = Math.min(1, (1 - t) * 4);
+              pt.alpha = Math.max(0, Math.min(1, alpha));
+              pt.scaleX = pt.scaleY = scale;
             }
           });
+        });
+        break;
+      }
+
+      case 'particletrail': {
+        // 粒子拖尾：节点移动时沿运动轨迹发射粒子，粒子按世界坐标留在原地后渐隐
+        const maxCount = Math.max(1, Math.min(300, p.count | 0 || 80));
+        const size = Math.max(1, +p.size || 8);
+        const life = Math.max(.05, +p.life || .45);
+        const spacing = Math.max(1, +p.spacing || 6);
+        const color = p.color || '#ffd76a';
+        if (!runMode) {
+          const g = new PIXI.Graphics();
+          dashedRect(g, 0, 0, w, h, 1, 0xffd76a, .4, 4, 3);
+          view.addChild(g);
+        }
+        const useTex = cb => {
+          const url = p.src ? assetSrc(p.src) : '';
+          if (url) return loadTexture(url, cb);
+          cb(canvasTex('particle-trail-dot', 24, 24, (ctx, tw, th) => {
+            const rg = ctx.createRadialGradient(tw / 2, th / 2, 0, tw / 2, th / 2, tw / 2);
+            rg.addColorStop(0, 'rgba(255,255,255,1)');
+            rg.addColorStop(.4, 'rgba(255,255,255,.9)');
+            rg.addColorStop(1, 'rgba(255,255,255,0)');
+            ctx.fillStyle = rg;
+            ctx.fillRect(0, 0, tw, th);
+          }));
+        };
+        useTex(tex => {
+          if (view.destroyed) return;
+          const pc = new PIXI.ParticleContainer({ dynamicProperties: { position: true, rotation: true, vertex: true, color: true } });
+          view.addChild(pc);
+          const sc = size / Math.max(tex.width, 1);
+          const rnd = (a, b) => a + Math.random() * (b - a);
+          const parts = [];
+          for (let i = 0; i < maxCount; i++) {
+            const pt = new PIXI.Particle({ texture: tex, anchorX: .5, anchorY: .5, scaleX: sc, scaleY: sc, tint: color });
+            pt.alpha = 0; pt.__alive = false; pt.__life = 0; pt.__max = 0; pt.__vx = 0; pt.__vy = 0;
+            pc.addParticle(pt);
+            parts.push(pt);
+          }
+          let next = 0, acc = 0;
+          const g0 = view.getGlobalPosition();
+          let prevX = g0.x, prevY = g0.y;
+          const emit = (gx, gy) => {
+            const pt = parts[next++ % parts.length];
+            const local = view.toLocal({ x: gx, y: gy });
+            pt.x = local.x; pt.y = local.y;
+            pt.__vx = rnd(-8, 8); pt.__vy = rnd(-8, 8);
+            pt.__max = life * rnd(.75, 1.15);
+            pt.__life = 0; pt.__alive = true;
+            pt.alpha = 1;
+            pt.scaleX = pt.scaleY = sc;
+          };
+          const tick = tk => {
+            if (view.destroyed || !pc.parent) return;
+            const dt = Math.min(.1, tk.deltaMS / 1000);
+            const gp = view.getGlobalPosition();
+            const curX = gp.x, curY = gp.y;
+            const dx = curX - prevX, dy = curY - prevY;
+            for (const pt of parts) {
+              if (!pt.__alive) continue;
+              pt.__life += dt;
+              if (pt.__life >= pt.__max) { pt.__alive = false; pt.alpha = 0; continue; }
+              // 抵消节点自身位移，让已发射粒子留在世界坐标原位
+              pt.x += pt.__vx * dt - dx;
+              pt.y += pt.__vy * dt - dy;
+              const t = pt.__life / pt.__max;
+              pt.alpha = Math.max(0, 1 - t);
+              const k = 1 - t * .6;
+              pt.scaleX = pt.scaleY = sc * k;
+            }
+            const dist = Math.hypot(dx, dy);
+            if (dist > .001) {
+              const total = acc + dist;
+              const raw = Math.floor(total / spacing);
+              const n = Math.min(parts.length, raw);
+              for (let i = 1; i <= n; i++) {
+                const d = i * spacing - acc;
+                if (d < 0 || d > dist) continue;
+                const f = d / dist;
+                emit(prevX + dx * f, prevY + dy * f);
+              }
+              acc = raw > parts.length ? 0 : total - n * spacing;
+            } else {
+              acc = 0;
+            }
+            prevX = curX; prevY = curY;
+          };
+          PIXI.Ticker.shared.add(tick);
+          const stopTick = () => {
+            PIXI.Ticker.shared.remove(tick);
+            if (view.__beforeRebuild === stopTick) view.__beforeRebuild = null;
+          };
+          view.on('destroyed', stopTick);
+          view.__beforeRebuild = stopTick;
         });
         break;
       }
@@ -1067,7 +1304,8 @@ const PixiRender = (function () {
       /* ---------- 游戏 ---------- */
       case 'joystick': {
         // 虚拟摇杆：无底板背景，外层半透明轮盘 + 中心可拖动摇杆帽（王者荣耀式）
-        const size = Math.max(20, Math.min(w, h));
+        const scalePct = Math.max(50, Math.min(100, p.scale != null && +p.scale > 0 ? +p.scale : 100));
+        const size = Math.max(4, Math.min(w, h) * scalePct / 100);
         const R = size / 2;
         const cx = w / 2, cy = h / 2;
         const color = p.color || '#dbe9ff';
@@ -1158,51 +1396,84 @@ const PixiRender = (function () {
       }
 
       case 'player': {
-        // 缩放与水平翻转：围绕角色中心生效（锚点居中，翻转用负缩放）
+        // 换装角色：待机 / 走路 / 攻击 三套图集按动作分别配置与播放
         const scale = Math.max(.05, +p.scale || 1);
         let fx = p.flipX ? -1 : 1;
-        const url = p.src ? assetSrc(p.src) : '';
-        if (url) {
-          // 绑定雪碧图：按图片配置（列/行/总帧数/帧率）播放序列帧，同动画组件
-          const cols = Math.max(1, p.cols | 0 || 1);
-          const rows = Math.max(1, p.rows | 0 || 1);
-          const frames = Math.max(1, Math.min(cols * rows, p.frames | 0 || cols * rows));
-          const fps = Math.max(1, Math.min(60, +p.fps || 8));
+        const nval = (k, fb) => {
+          const v = p[k];
+          if (v === undefined || v === null || v === '') return fb;
+          const n = Number(v);
+          return Number.isFinite(n) && n > 0 ? n : fb;
+        };
+        const idleSrc = p.idleSrc || p.src || '';
+        const mk = key => {
+          const src = key === 'idle' ? idleSrc : (p[key + 'Src'] || idleSrc);
+          const cols = Math.max(1, Math.floor(key === 'idle' ? nval('idleCols', nval('cols', 4)) : nval(key + 'Cols', 4)));
+          const rows = Math.max(1, Math.floor(key === 'idle' ? nval('idleRows', nval('rows', 1)) : nval(key + 'Rows', 1)));
+          const cap = cols * rows;
+          const frames = Math.max(1, Math.min(cap, Math.floor(key === 'idle' ? nval('idleFrames', nval('frames', Math.min(4, cap))) : nval(key + 'Frames', Math.min(4, cap)))));
+          const fps = Math.max(1, Math.min(60, key === 'idle' ? nval('idleFps', nval('fps', 8)) : nval(key + 'Fps', 8)));
+          return { src, cols, rows, frames, fps };
+        };
+        const actions = { idle: mk('idle'), walk: mk('walk'), attack: mk('attack') };
+        const hasAny = Object.keys(actions).some(k => actions[k].src);
+        if (hasAny) {
           const sp = new PIXI.Sprite(PIXI.Texture.EMPTY);
           sp.anchor.set(.5);
           sp.x = w / 2; sp.y = h / 2;
           view.addChild(sp);
           const applyXf = () => {
+            if (!sp.texture || sp.texture === PIXI.Texture.EMPTY) return;
             sp.width = w * scale; sp.height = h * scale;
             sp.scale.x = Math.abs(sp.scale.x) * fx;
           };
-            loadTexture(url, tex => {
-            if (view.destroyed) return;
-            tex.source.scaleMode = 'nearest';          // image-rendering: pixelated
-            const fw = tex.width / cols, fh = tex.height / rows;
-            const frameTexs = [];
-            for (let i = 0; i < frames; i++) {
-              frameTexs.push(new PIXI.Texture({
-                source: tex.source,
-                frame: new PIXI.Rectangle((i % cols) * fw, Math.floor(i / cols) * fh, fw, fh),
-              }));
-            }
-            sp.texture = frameTexs[0];
-            applyXf();
-            if (p.autoplay && frames > 1) {
-              const t0 = performance.now();
-              let last = 0;
-              addTicker(view, () => {
-                const i = Math.floor((performance.now() - t0) / 1000 * fps) % frames;
-                if (i !== last) { last = i; sp.texture = frameTexs[i]; applyXf(); }
-              });
-            }
+          const want = p.defaultAction === 'walk' || p.defaultAction === 'attack' ? p.defaultAction : 'idle';
+          let current = actions[want].src ? want : (actions.idle.src ? 'idle' : (Object.keys(actions).find(k => actions[k].src) || 'idle'));
+          const loaded = {};
+          let curFrames = null, curFps = 8, lastFrame = -1, actionStart = performance.now();
+          const showAction = name => {
+            const d = loaded[name];
+            if (!d || !d.frames.length) { curFrames = null; return; }
+            curFrames = d.frames; curFps = d.fps; actionStart = performance.now();
+            lastFrame = 0; sp.texture = d.frames[0]; applyXf();
+          };
+          const setAction = name => {
+            if (!actions[name] || name === current) return;
+            current = name;
+            showAction(name);
+          };
+          Object.keys(actions).forEach(name => {
+            const a = actions[name];
+            if (!a.src) return;
+            loadTexture(assetSrc(a.src), tex => {
+              if (view.destroyed) return;
+              tex.source.scaleMode = 'nearest';          // image-rendering: pixelated
+              const fw = tex.width / a.cols, fh = tex.height / a.rows;
+              const frameTexs = [];
+              for (let i = 0; i < a.frames; i++) {
+                frameTexs.push(new PIXI.Texture({
+                  source: tex.source,
+                  frame: new PIXI.Rectangle((i % a.cols) * fw, Math.floor(i / a.cols) * fh, fw, fh),
+                }));
+              }
+              loaded[name] = { frames: frameTexs, fps: a.fps };
+              if (name === current) showAction(name);
+            });
           });
+          if (p.autoplay) {
+            addTicker(view, () => {
+              if (!curFrames || curFrames.length <= 1) return;
+              const i = Math.floor((performance.now() - actionStart) / 1000 * curFps) % curFrames.length;
+              if (i !== lastFrame) { lastFrame = i; sp.texture = curFrames[i]; applyXf(); }
+            });
+          }
           view.__setFlipX = f => {
             if (view.destroyed) return;
             fx = f ? -1 : 1;
             sp.scale.x = Math.abs(sp.scale.x) * fx;
           };
+          view.__setAction = setAction;
+          view.__getAction = () => current;
           break;
         }
         const bw = Math.max(2, Math.round(w * .55));
@@ -1232,6 +1503,8 @@ const PixiRender = (function () {
           if (view.destroyed) return;
           sp.scale.x = Math.abs(sp.scale.x) * (f ? -1 : 1);
         };
+        view.__setAction = () => {};
+        view.__getAction = () => 'idle';
         break;
       }
 
@@ -1318,67 +1591,91 @@ const PixiRender = (function () {
         const coin = new PIXI.Sprite(tex);
         coin.x = 4; coin.y = (h - 18) / 2;
         view.addChild(coin);
-        const t = txt(p.amount, { size: 13, color: '#ffffff' });
+        const t = txt(formatLargeNumber(p.amount), { size: 13, color: '#ffffff' });
         t.anchor.set(0, .5);
         t.x = 4 + 18 + 6; t.y = h / 2;
         view.addChild(t);
-        view.__setText = s => { t.text = s; };
+        view.__setText = s => { t.text = formatLargeNumber(s); };
         break;
       }
 
       case 'skillbar': {
-        const slots = Math.max(1, Math.min(12, p.slots | 0 || 6));
+        const slotCount = (typeof SKILLBAR_SLOT_COUNT === 'number') ? SKILLBAR_SLOT_COUNT : 5;
         const gap = Math.max(0, p.gap != null ? +p.gap || 0 : 6);
-        const row = p.layout === 'row' ? true : p.layout === 'col' ? false : w > h; // 自动适应：宽>高横排，否则竖排
-        const sw = row ? Math.max(4, (w - (slots - 1) * gap) / slots) : w;
-        const sh = row ? h : Math.max(4, (h - (slots - 1) * gap) / slots);
-        const ICONS = WIDGET_DEMO.skillIcons, KEYS = WIDGET_DEMO.skillKeys;
+        const horizontal = p.layout === 'row'; // 默认竖排
+        const totalGap = (slotCount - 1) * gap;
+        const sw = horizontal ? Math.max(4, (w - totalGap) / slotCount) : w;
+        const sh = horizontal ? h : Math.max(4, (h - totalGap) / slotCount);
+        const keys = (typeof WIDGET_DEMO !== 'undefined' && Array.isArray(WIDGET_DEMO.skillKeys))
+          ? WIDGET_DEMO.skillKeys : ['1', '2', '3', '4', '5'];
         const projSkills = (typeof State !== 'undefined' && State.project && Array.isArray(State.project.skills)) ? State.project.skills : [];
-        const bindIds = Array.isArray(p.skills) ? p.skills : [];
+        const configs = (typeof resolveSkillbarSlots === 'function') ? resolveSkillbarSlots(p, projSkills) : [];
         const baseIcon = p.iconSize | 0;
-        const isz = baseIcon > 0 ? baseIcon : Math.max(10, Math.min(26, Math.round(Math.min(sw, sh) * .5)));
+        const iconSize = baseIcon > 0 ? baseIcon : Math.max(10, Math.min(28, Math.round(Math.min(sw, sh) * .5)));
         const bgColor = p.bgColor || '#16181f';
         const borderColor = p.borderColor || '#3a3f52';
         const showKey = p.showKey !== false;
-        const showCd = p.cooldown !== false;
-        const g = new PIXI.Graphics();     // 底层：格子背景/边框
-        const ov = new PIXI.Graphics();    // 顶层：冷却遮罩
-        const icons = [], nums = [];       // 图标/快捷键 与 倒计时数字（控制层级）
-        const hit = [], boundSkills = [];
-        for (let i = 0; i < slots; i++) {
-          const x = row ? i * (sw + gap) : 0;
-          const y = row ? 0 : i * (sh + gap);
+        const bgLayer = new PIXI.Graphics();       // 格子背景/边框
+        const cooldownLayer = new PIXI.Graphics(); // 冷却遮罩
+        const icons = [], keysViews = [], nums = [];
+        const hit = [];
+        for (let i = 0; i < slotCount; i++) {
+          const cfg = configs[i] || { icon: '?', cooldown: 0, script: '' };
+          const x = horizontal ? i * (sw + gap) : 0;
+          const y = horizontal ? 0 : i * (sh + gap);
           hit.push({ x, y, w: sw, h: sh });
-          const sk = bindIds[i] ? projSkills.find(s => s.id === bindIds[i]) : null;
-          boundSkills.push(sk || null);
-          const cd = showCd && (sk ? (+sk.cooldown || 0) > 0 : (i % 3 === 2)); // 确定性冷却演示：每第3格
-          const remain = sk ? Math.max(1, Math.round(+sk.cooldown || 1)) : (((i * 7) % 8) + 1); // 倒计时秒数 1..8
-          const frac = Math.min(1, remain / 9);            // 遮罩高度占比
-          fillRoundRect(g, x, y, sw, sh, 4, bgColor);
-          strokeRoundRect(g, x, y, sw, sh, 4, 1, borderColor);
-          const ic = txt((sk && sk.icon) || ICONS[i % ICONS.length], { size: isz });
+          fillRoundRect(bgLayer, x, y, sw, sh, 6, bgColor);
+          strokeRoundRect(bgLayer, x, y, sw, sh, 6, 1, borderColor);
+          const ic = txt(cfg.icon || '?', { size: iconSize });
           ic.anchor.set(.5);
           ic.x = x + sw / 2; ic.y = y + sh / 2;
-          if (cd) ic.alpha = .5;
           icons.push(ic);
           if (showKey) {
-            const key = txt(KEYS[i % KEYS.length], { size: 9, color: '#cfd6ea', bold: true });
+            const key = txt(keys[i % keys.length], { size: 9, color: '#cfd6ea', bold: true });
             key.x = x + 3; key.y = y + 1;
-            icons.push(key);
+            keysViews.push(key);
           }
-          if (cd) {
-            ov.roundRect(x + 1, y + 1, sw - 2, Math.max(1, (sh - 2) * frac), 3).fill({ color: 0x080a10, alpha: .62 });
-            const num = txt(remain, { size: 15, color: '#ffffff', bold: true, shadow: true });
-            num.anchor.set(.5);
-            num.x = x + sw / 2; num.y = y + sh / 2;
-            nums.push(num);
-          }
+          const num = txt('', { size: Math.min(16, Math.max(11, Math.round(Math.min(sw, sh) * .42))), color: '#ffffff', bold: true, shadow: true });
+          num.anchor.set(.5);
+          num.x = x + sw / 2; num.y = y + sh / 2;
+          num.visible = false;
+          nums.push(num);
         }
-        view.addChild(g);                  // 层级：背景 < 图标/快捷键 < 冷却遮罩 < 倒计时数字
-        icons.forEach(c => view.addChild(c));
-        view.addChild(ov);
-        nums.forEach(c => view.addChild(c));
-        view.__skillbar = { hit, skills: boundSkills };
+        view.addChild(bgLayer);
+        icons.forEach(item => view.addChild(item));
+        keysViews.forEach(item => view.addChild(item));
+        view.addChild(cooldownLayer);
+        nums.forEach(item => view.addChild(item));
+        const state = configs.map(() => ({ end: 0, total: 0 }));
+        const sb = {
+          hit, slots: configs, state,
+          update(now) {
+            now = now != null ? now : performance.now();
+            cooldownLayer.clear();
+            let active = false;
+            for (let i = 0; i < slotCount; i++) {
+              const st = state[i];
+              const remainingMs = st.end - now;
+              if (st.total > 0 && remainingMs > 0) {
+                active = true;
+                const ratio = Math.max(0, Math.min(1, remainingMs / (st.total * 1000)));
+                const r = hit[i];
+                cooldownLayer.roundRect(r.x + 1, r.y + 1, Math.max(1, r.w - 2), Math.max(1, (r.h - 2) * ratio), 4)
+                  .fill({ color: 0x070a10, alpha: .68 });
+                icons[i].alpha = .45;
+                nums[i].text = String(Math.ceil(remainingMs / 1000));
+                nums[i].visible = true;
+              } else {
+                if (st.total > 0) { st.end = 0; st.total = 0; }
+                icons[i].alpha = 1;
+                nums[i].visible = false;
+              }
+            }
+            return active;
+          },
+        };
+        view.__skillbar = sb;
+        sb.update();
         break;
       }
 
@@ -1487,9 +1784,12 @@ const PixiRender = (function () {
       }
 
       case 'minimap': {
-        // 地图底图比视口大 3 倍，绑定角色后可随角色移动滚动
+        // 圆形小地图：地图底图比视口大 3 倍，绑定角色后可随角色移动滚动
         const MAP_SCALE = 3;
         const mapW = w * MAP_SCALE, mapH = h * MAP_SCALE;
+        const cx = w / 2, cy = h / 2;
+        const radius = Math.max(1, Math.min(w, h) / 2);
+        const content = new PIXI.Container();
         const bg = new PIXI.Graphics();
         bg.rect(0, 0, mapW, mapH).fill(0xd8d2c2);
         // 网格纹理
@@ -1511,34 +1811,35 @@ const PixiRender = (function () {
           .stroke({ width: Math.max(6, mapW * .028), color: 0xeee7d5, alpha: .85 });
         const baseX = w / 2 - mapW / 2, baseY = h / 2 - mapH / 2;
         bg.x = baseX; bg.y = baseY;
-        // 视口遮罩（圆角矩形）
+        content.addChild(bg);
+        // 圆形视口遮罩
         const mask = new PIXI.Graphics();
-        mask.roundRect(0, 0, w, h, 4).fill(0xffffff);
-        view.addChild(bg, mask);
-        bg.mask = mask;
-        // 固定边框
+        mask.circle(cx, cy, radius).fill(0xffffff);
+        view.addChild(content, mask);
+        content.mask = mask;
+        // 固定圆形边框
         const border = new PIXI.Graphics();
-        strokeRoundRect(border, 0, 0, w, h, 4, 2, 0x555555);
+        border.circle(cx, cy, Math.max(1, radius - 1)).stroke({ width: 2, color: 0x555555 });
         view.addChild(border);
         // 固定角色标记点
         const dot = new PIXI.Graphics();
         dot.circle(w * .46 + 3, h * .46 + 3, 3).fill(0x2ecc71);
         dot.circle(w * .46 + 3, h * .46 + 3, 4.5).stroke({ width: 1, color: 0xffffff, alpha: .85 });
-        view.addChild(dot);
+        content.addChild(dot);
         if (p.title) {
           const bar = new PIXI.Graphics();
           bar.rect(2, h - 2 - 20, w - 4, 20).fill({ color: 0x000000, alpha: .65 });
-          view.addChild(bar);
+          content.addChild(bar);
           const t = txt(p.title, { size: 12, color: '#ffffff' });
           t.anchor.set(.5);
-          t.x = w / 2; t.y = h - 2 - 10;
-          view.addChild(t);
+          t.x = cx; t.y = h - 2 - 10;
+          content.addChild(t);
         }
-        // 左上角坐标文字（绑定角色时由预览逻辑实时更新）
+        // 顶部居中坐标文字（绑定角色时由预览逻辑实时更新）
         const coord = txt('X:0 Y:0', { size: 10, color: '#ffffff' });
-        coord.anchor.set(0, 0);
-        coord.x = 5; coord.y = 5;
-        view.addChild(coord);
+        coord.anchor.set(.5, 0);
+        coord.x = cx; coord.y = Math.max(3, cy - radius * .82);
+        content.addChild(coord);
         // 角色移动量 -> 底图反向平移（视差系数 0.2），并限制不露出视口边缘
         view.__minimap = {
           setOffset(rdx, rdy) {
@@ -1554,7 +1855,17 @@ const PixiRender = (function () {
       }
 
       case 'combatpopup': {
-        const t = txt(p.text || '-128', { size: 13, color: '#ff5340', bold: true, shadow: true });
+        const fsize = Math.max(6, Math.min(120, p.size != null && +p.size > 0 ? +p.size : 13));
+        const t = txt(p.text || '-128', {
+          size: fsize,
+          color: p.color || '#ff5340',
+          font: p.font || '',
+          bold: true,
+          shadow: p.shadow !== false,
+          stroke: !!p.stroke,
+          strokeColor: '#000000',
+          strokeWidth: Math.max(1, Math.round(fsize * .14)),
+        });
         t.anchor.set(.5);
         t.x = w / 2; t.y = h / 2;
         view.addChild(t);

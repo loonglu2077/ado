@@ -33,7 +33,7 @@ const RenderKit = (function () {
   function txt(str, o) {
     o = o || {};
     const style = {
-      fontFamily: FONT,
+      fontFamily: o.font || FONT,
       fontSize: o.size || 13,
       fill: o.color || '#ffffff',
       fontWeight: o.bold ? '700' : (o.weight || '400'),
@@ -46,6 +46,9 @@ const RenderKit = (function () {
         color: '#000000', alpha: o.shadowAlpha != null ? o.shadowAlpha : .8,
         blur: 2, distance: 1, angle: Math.PI / 2,
       };
+    }
+    if (o.stroke) {
+      style.stroke = { color: o.strokeColor || '#000000', width: o.strokeWidth != null ? o.strokeWidth : 2 };
     }
     return new PIXI.Text({ text: String(str == null ? '' : str), style });
   }
