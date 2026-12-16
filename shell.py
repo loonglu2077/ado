@@ -691,10 +691,10 @@ def run_window(url: str, width: int, height: int, devtools: bool = False,
     用户数据目录独立，localStorage / IndexedDB 照常持久化。
     """
     try:
-        from PySide6.QtCore import Qt, QUrl
+        from PySide6.QtCore import Qt, QUrl, QStandardPaths
         from PySide6.QtGui import QIcon, QKeySequence, QShortcut
-        from PySide6.QtWidgets import QApplication, QMenu
-        from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile
+        from PySide6.QtWidgets import QApplication, QMenu, QFileDialog, QMessageBox
+        from PySide6.QtWebEngineCore import QWebEnginePage, QWebEngineProfile, QWebEngineDownloadRequest
         from PySide6.QtWebEngineWidgets import QWebEngineView
     except ImportError:
         print("[shell] 未安装 PySide6，改用系统默认浏览器打开", file=sys.stderr)
@@ -717,6 +717,51 @@ def run_window(url: str, width: int, height: int, devtools: bool = False,
     qprofile.setPersistentStoragePath(str(profile / "storage"))
     qprofile.setCachePath(str(profile / "cache"))
     qprofile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.ForcePersistentCookies)
+
+    # QtWebEngine 不会自动保存页面发起的下载（a[download] / blob 导出等），
+    # 必须在 profile 上接住 downloadRequested 并 accept，否则点「导出」毫无反应。
+    download_dir = QStandardPaths.writableLocation(QStandardPaths.StandardLocation.DownloadLocation) \
+        or str(Path.home() / "Downloads")
+
+    def _on_download_requested(download):
+        try:
+            Path(download_dir).mkdir(parents=True, exist_ok=True)
+            name = download.suggestedFileName() or download.downloadFileName() or "download"
+            base = Path(download_dir) / name
+            # 默认保存到系统「下载」目录，完成后弹提示告知具体路径；用户点「打开位置」可定位文件
+            def _finish(state, dl=download):
+                if state == QWebEngineDownloadRequest.DownloadState.DownloadCompleted:
+                    path = Path(dl.downloadDirectory()) / dl.downloadFileName()
+                    print(f"[shell] 已下载: {path}")
+                    box = QMessageBox(view)
+                    box.setWindowTitle("导出完成")
+                    box.setText(f"已导出到：\n{path}")
+                    box.setIcon(QMessageBox.Icon.Information)
+                    open_btn = box.addButton("打开所在文件夹", QMessageBox.ButtonRole.AcceptRole)
+                    box.addButton("好", QMessageBox.ButtonRole.RejectRole)
+                    box.exec()
+                    if box.clickedButton() == open_btn:
+                        try:
+                            os.startfile(str(path.parent))
+                        except Exception:
+                            pass
+                elif state == QWebEngineDownloadRequest.DownloadState.DownloadInterrupted:
+                    print(f"[shell] 下载中断: {dl.interruptReasonString()}", file=sys.stderr)
+                    QMessageBox.warning(view, "导出失败", f"导出失败：{dl.interruptReasonString()}")
+
+            target = base
+            n = 1
+            while target.exists():
+                target = base.with_name(f"{base.stem} ({n}){base.suffix}")
+                n += 1
+            download.setDownloadDirectory(str(target.parent))
+            download.setDownloadFileName(target.name)
+            download.stateChanged.connect(_finish)
+            download.accept()
+        except Exception as exc:  # 下载失败不能拖垮窗口
+            sys.stderr.write(f"[shell] 下载处理失败: {exc}\n")
+
+    qprofile.downloadRequested.connect(_on_download_requested)
 
     view = QWebEngineView()
     view.setPage(QWebEnginePage(qprofile, view))

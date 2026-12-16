@@ -4899,30 +4899,31 @@
         <button class="tool-btn" id="btnRedo" title="重做 Ctrl+Y">↪ 重做\Sbutton>
         <button class="tool-btn wide" id="btnClear">🗑 清空地图\Sbutton>
       \Sdiv>
+      <div class="hint" style="margin-top:6px">起点/终点：再次点击同一格即可取消；用「擦除」工具点击起点/终点所在格也能取消。\Sdiv>
     \Sdiv>
     <div class="side-section">
       <div class="side-title">地图设置\Sdiv>
       <div class="form-row"><label>格子大小\Slabel><select id="cellSel"><option value="16">16 px\Soption><option value="24">24 px\Soption><option value="32" selected>32 px\Soption><option value="48">48 px\Soption><option value="64">64 px\Soption>\Sselect>\Sdiv>
-      <div class="form-row"><label>列数\Slabel><input type="number" id="colsInp" value="24" min="4" max="64">\Sdiv>
-      <div class="form-row"><label>行数\Slabel><input type="number" id="rowsInp" value="16" min="4" max="48">\Sdiv>
+      <div class="form-row"><label>列数\Slabel><input type="number" id="colsInp" value="24" min="1" max="256">\Sdiv>
+      <div class="form-row"><label>行数\Slabel><input type="number" id="rowsInp" value="16" min="1" max="256">\Sdiv>
       <button class="btn small" id="btnResize" style="width:100%">应用尺寸\Sbutton>
     \Sdiv>
     <div class="side-section">
       <div class="side-title">背景图（铺在瓦片下层）\Sdiv>
       <div class="form-row"><label>背景图\Slabel><select id="bgSel"><option value="">（无）\Soption>\Sselect>\Sdiv>
+      <div class="form-row"><label>背景图宽\Slabel><input type="number" id="bgWInp" value="0" min="1" max="4096" placeholder="px">\Sdiv>
+      <div class="form-row"><label>背景图高\Slabel><input type="number" id="bgHInp" value="0" min="1" max="4096" placeholder="px">\Sdiv>
       <div style="display:flex;gap:6px;margin-bottom:6px">
         <button class="btn small ghost" id="btnBgUpload" style="flex:1">上传图片\Sbutton>
         <button class="btn small ghost" id="btnBgClear" style="flex:1">清除背景\Sbutton>
       \Sdiv>
       <div class="form-row"><label>铺放方式\Slabel><select id="bgModeSel"><option value="stretch">拉伸铺满\Soption><option value="contain">等比适应\Soption><option value="repeat">平铺\Soption>\Sselect>\Sdiv>
       <div class="form-row"><label>透明度\Slabel><input type="range" id="bgOpacity" min="10" max="100" value="100" style="padding:0;border:none;background:transparent">\Sdiv>
-      <div class="hint">背景图绘制在最底层，格子线与障碍仍在上层，方便对照图片摆放瓦片。\Sdiv>
     \Sdiv>
     <div class="side-section">
       <div class="side-title">寻路演示\Sdiv>
       <button class="btn small" id="btnPath" style="width:100%">🧭 计算路径\Sbutton>
       <div style="height:6px">\Sdiv>
-      <div class="hint">设置起点/终点后计算 A* 路径（蓝色）；无法到达显示提示。\Sdiv>
     \Sdiv>
     <div class="side-section">
       <div class="side-title">图例\Sdiv>
@@ -4976,13 +4977,30 @@
     libId: null,            // 当前加载的地图库条目 id
     bgImage: '',            // 背景图（dataURL 或工程资源 id/名称）
     bgName: '',             // 已上传背景图文件名
+    bgWidth: 0,             // 背景图宽（px），用于自动计算列数
+    bgHeight: 0,            // 背景图高（px），用于自动计算行数
     bgMode: 'stretch',      // stretch | contain | repeat
     bgOpacity: 100,         // 10 ~ 100
   };
 
   const bgImg = new Image();
   let bgSrcLoaded = '';
-  bgImg.onload = () => { bgSrcLoaded = bgImg.src; draw(); };
+  bgImg.onload = () => {
+    bgSrcLoaded = bgImg.src;
+    // 背景图加载完成：若还没有宽高，则取图片原始尺寸；随后按背景图尺寸自动计算行列数
+    if (state.bgImage && (!state.bgWidth || !state.bgHeight)) {
+      state.bgWidth = bgImg.naturalWidth || 0;
+      state.bgHeight = bgImg.naturalHeight || 0;
+    }
+    if (state.bgImage && state.bgWidth > 0 && state.bgHeight > 0) {
+      autoSizeFromBg();
+      syncSizeInputs();
+      fitCanvas();
+      draw();
+    } else {
+      draw();
+    }
+  };
   bgImg.onerror = () => { bgSrcLoaded = ''; draw(); };
   function resolveBgSrc(v) {
     if (!v) return '';
@@ -5172,9 +5190,23 @@
     const key = p.c + ',' + p.r;
     const had = state.obstacles.has(key);
     if (state.tool === 'paint' && !had) { state.obstacles.add(key); return true; }
-    if (state.tool === 'erase' && had) { state.obstacles.delete(key); return true; }
-    if (state.tool === 'start' && !(state.start && state.start.c === p.c && state.start.r === p.r)) { state.start = { ...p }; return true; }
-    if (state.tool === 'end' && !(state.end && state.end.c === p.c && state.end.r === p.r)) { state.end = { ...p }; return true; }
+    if (state.tool === 'erase') {
+      let hit = false;
+      if (had) { state.obstacles.delete(key); hit = true; }
+      if (state.start && state.start.c === p.c && state.start.r === p.r) { state.start = null; hit = true; }
+      if (state.end && state.end.c === p.c && state.end.r === p.r) { state.end = null; hit = true; }
+      return hit;
+    }
+    if (state.tool === 'start') {
+      // 再次点击起点所在格 => 取消起点
+      if (state.start && state.start.c === p.c && state.start.r === p.r) { state.start = null; return true; }
+      state.start = { ...p }; return true;
+    }
+    if (state.tool === 'end') {
+      // 再次点击终点所在格 => 取消终点
+      if (state.end && state.end.c === p.c && state.end.r === p.r) { state.end = null; return true; }
+      state.end = { ...p }; return true;
+    }
     return false;
   }
 
@@ -5194,7 +5226,7 @@
     const p = cellAt(e);
     if (!p) return;
     const key = p.c + ',' + p.r;
-    if ((state.tool === 'paint' && !state.obstacles.has(key)) || (state.tool === 'erase' && state.obstacles.has(key))) {
+    if ((state.tool === 'paint' && !state.obstacles.has(key)) || (state.tool === 'erase' && (state.obstacles.has(key) || (state.start && state.start.c === p.c && state.start.r === p.r) || (state.end && state.end.c === p.c && state.end.r === p.r)))) {
       if (changed) paintAt(p);
     }
     if (state.tool === 'start' || state.tool === 'end') paintAt(p);
@@ -5216,6 +5248,48 @@
   });
 
   /* ---------------- 地图尺寸 ---------------- */
+  function computeBgSize() {
+    if (!(state.bgWidth > 0) || !(state.bgHeight > 0)) return null;
+    const cell = state.cell || 32;
+    return {
+      cols: Math.max(1, Math.min(256, Math.ceil(state.bgWidth / cell))),
+      rows: Math.max(1, Math.min(256, Math.ceil(state.bgHeight / cell))),
+    };
+  }
+  function syncSizeInputs() {
+    $('colsInp').value = state.cols;
+    $('rowsInp').value = state.rows;
+    $('bgWInp').value = state.bgWidth || 0;
+    $('bgHInp').value = state.bgHeight || 0;
+    const auto = !!computeBgSize();
+    $('colsInp').readOnly = auto;
+    $('rowsInp').readOnly = auto;
+    $('colsInp').title = auto ? '由背景图宽 ÷ 格子大小自动计算' : '';
+    $('rowsInp').title = auto ? '由背景图高 ÷ 格子大小自动计算' : '';
+    $('colsInp').style.opacity = auto ? '0.75' : '';
+    $('rowsInp').style.opacity = auto ? '0.75' : '';
+  }
+  // 按背景图宽高 ÷ 格子大小自动重算行列数
+  function autoSizeFromBg(silent) {
+    const size = computeBgSize();
+    if (!size) return false;
+    if (size.cols === state.cols && size.rows === state.rows) { syncSizeInputs(); return true; }
+    if (!silent) snapshot();
+    const cols = size.cols, rows = size.rows;
+    const keepObs = new Set();
+    state.obstacles.forEach(k => {
+      const [c, r] = k.split(',').map(Number);
+      if (c < cols && r < rows) keepObs.add(k);
+    });
+    if (state.start && (state.start.c >= cols || state.start.r >= rows)) state.start = null;
+    if (state.end && (state.end.c >= cols || state.end.r >= rows)) state.end = null;
+    state.cols = cols; state.rows = rows;
+    state.obstacles = keepObs;
+    state.path = null;
+    syncSizeInputs();
+    fitCanvas(); draw();
+    return true;
+  }
   function resize(cols, rows, cell) {
     snapshot();
     const keepObs = new Set();
@@ -5231,13 +5305,28 @@
     fitCanvas(); draw();
   }
   $('btnResize').addEventListener('click', () => {
-    const cols = Math.max(4, Math.min(64, parseInt($('colsInp').value, 10) || 24));
-    const rows = Math.max(4, Math.min(48, parseInt($('rowsInp').value, 10) || 16));
     const cell = parseInt($('cellSel').value, 10) || 32;
+    state.cell = cell;
+    // 有背景图时，行列数跟随 背景图宽高 ÷ 格子大小 自动计算
+    if (autoSizeFromBg()) { markDirty(); return; }
+    const cols = Math.max(1, Math.min(256, parseInt($('colsInp').value, 10) || 24));
+    const rows = Math.max(1, Math.min(256, parseInt($('rowsInp').value, 10) || 16));
+    $('colsInp').value = cols; $('rowsInp').value = rows;
     resize(cols, rows, cell);
     markDirty();
   });
   $('cellSel').addEventListener('change', () => $('btnResize').click());
+  // 背景图宽高变化：更新尺寸并按背景图自动重算行列数
+  function onBgDimChange() {
+    const w = Math.max(0, parseInt($('bgWInp').value, 10) || 0);
+    const h = Math.max(0, parseInt($('bgHInp').value, 10) || 0);
+    if (!w || !h) { state.bgWidth = 0; state.bgHeight = 0; syncSizeInputs(); return; }
+    state.bgWidth = w; state.bgHeight = h;
+    if (autoSizeFromBg()) { markDirty(); return; }
+    syncSizeInputs();
+  }
+  $('bgWInp').addEventListener('change', onBgDimChange);
+  $('bgHInp').addEventListener('change', onBgDimChange);
 
   /* ---------------- 寻路演示（4 向 A*，与 IDE 内置一致） ---------------- */
   function astar(s, e) {
@@ -5303,17 +5392,21 @@
     sel.value = opts.some(o => o[0] === cur) ? cur : '';
     $('bgModeSel').value = state.bgMode || 'stretch';
     $('bgOpacity').value = state.bgOpacity != null ? state.bgOpacity : 100;
+    syncSizeInputs();
   }
   $('bgSel').addEventListener('change', () => {
     state.bgImage = $('bgSel').value || '';
+    state.bgWidth = 0; state.bgHeight = 0;
     bgSrcLoaded = '';
+    syncSizeInputs();
     draw(); markDirty();
   });
   $('btnBgClear').addEventListener('click', () => {
     if (!state.bgImage) return;
     state.bgImage = ''; state.bgName = '';
+    state.bgWidth = 0; state.bgHeight = 0;
     bgSrcLoaded = '';
-    renderBgOptions(); draw(); markDirty();
+    renderBgOptions(); syncSizeInputs(); draw(); markDirty();
   });
   $('bgModeSel').addEventListener('change', () => {
     state.bgMode = $('bgModeSel').value || 'stretch';
@@ -5333,8 +5426,9 @@
     fr.onload = () => {
       state.bgImage = String(fr.result || '');
       state.bgName = f.name || '已上传图片';
+      state.bgWidth = 0; state.bgHeight = 0;
       bgSrcLoaded = '';
-      renderBgOptions(); draw(); markDirty();
+      renderBgOptions(); syncSizeInputs(); draw(); markDirty();
       toast('背景图已设置：' + state.bgName);
     };
     fr.readAsDataURL(f);
@@ -5351,6 +5445,8 @@
       end: state.end ? state.end.c + ',' + state.end.r : '',
       bgImage: state.bgImage || '',
       bgName: state.bgName || '',
+      bgWidth: state.bgWidth || 0,
+      bgHeight: state.bgHeight || 0,
       bgMode: state.bgMode || 'stretch',
       bgOpacity: state.bgOpacity != null ? state.bgOpacity : 100,
     };
@@ -5367,11 +5463,13 @@
     state.path = null;
     state.bgImage = d.bgImage || '';
     state.bgName = d.bgName || '';
+    state.bgWidth = Math.max(0, parseInt(d.bgWidth, 10) || 0);
+    state.bgHeight = Math.max(0, parseInt(d.bgHeight, 10) || 0);
     state.bgMode = ['stretch', 'contain', 'repeat'].includes(d.bgMode) ? d.bgMode : 'stretch';
     state.bgOpacity = Math.max(10, Math.min(100, parseInt(d.bgOpacity, 10) || 100));
     bgSrcLoaded = '';
     $('colsInp').value = state.cols; $('rowsInp').value = state.rows; $('cellSel').value = state.cell;
-    renderBgOptions(); fitCanvas(); draw();
+    renderBgOptions(); syncSizeInputs(); fitCanvas(); draw();
   }
   function renderLib() {
     const root = $('mapLib');
@@ -5418,8 +5516,11 @@
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'tilemap_' + (state.name || 'new') + '.json';
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(a.href);
+    document.body.removeChild(a);
+    setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+    toast('已导出：' + a.download + '（保存到系统「下载」文件夹）');
   });
   $('btnImport').addEventListener('click', () => $('mapFileInput').click());
   $('mapFileInput').addEventListener('change', () => {
@@ -5443,7 +5544,7 @@
   if (!loadProject()) {
     $('btnSave').disabled = true;
   }
-  renderBgOptions(); fitCanvas(); draw(); renderLib();
+  renderBgOptions(); syncSizeInputs(); fitCanvas(); draw(); renderLib();
 })();
 \Sscript>
 \Sbody>
